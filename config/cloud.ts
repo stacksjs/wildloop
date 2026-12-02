@@ -623,6 +623,13 @@ export const tsCloud: TsCloudConfig = {
      *
      * Deploy bundles it, uploads it when it changed, binds the bucket as
      * TILES, and attaches the domain, which creates its DNS record.
+     *
+     * tiles.mapshq.org is the same Worker, bucket and archive under MapsHQ's
+     * name (stacksjs/mapshq M92): TileJSON tile URLs are built from the
+     * request's host, and stored tiles are keyed without it, so both hosts
+     * serve identical tiles from one archive. It attaches once the mapshq.org
+     * zone is active in this Cloudflare account (M91); until then deploy
+     * cannot resolve the zone, warns, and attaches nothing.
      */
     workers: {
       tiles: {
@@ -631,7 +638,7 @@ export const tsCloud: TsCloudConfig = {
         bindings: {
           r2Buckets: { TILES: 'wildloop-tiles' },
         },
-        customDomains: ['tiles.wildloop.org'],
+        customDomains: ['tiles.wildloop.org', 'tiles.mapshq.org'],
       },
     },
   },

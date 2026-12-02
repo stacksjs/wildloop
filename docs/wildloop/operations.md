@@ -123,6 +123,20 @@ reads its credentials from `.env.production`: `TILES_AWS_ACCESS_KEY_ID` and
 `TILES_AWS_SECRET_ACCESS_KEY` for EC2, and `CLOUDFLARE_API_TOKEN` with
 `CLOUDFLARE_ACCOUNT_ID` for R2.
 
+### Two hostnames, one archive
+
+The Worker answers on `tiles.wildloop.org` and `tiles.mapshq.org` (MapsHQ's
+name for the same tiles). Both serve the same archive from the same bucket;
+nothing is copied. `tiles.json` builds its tile URLs from the host it was
+asked on, and tiles the Worker stores back in the bucket are keyed without the
+host, so the two share them. Each host starts with its own edge cache. The
+build and its `check` only ever use `tiles.wildloop.org`.
+
+`tiles.mapshq.org` attaches on the first deploy after the `mapshq.org` zone is
+active in the same Cloudflare account, with a deploy token that has Zone:Read
+and Workers Routes:Edit on it and no existing DNS record at that name. Until
+then the deploy warns that it cannot resolve the zone and attaches nothing.
+
 ### When a build fails
 
 Nothing waits on the build machine, and a failed build terminates itself a

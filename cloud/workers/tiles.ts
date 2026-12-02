@@ -9,6 +9,9 @@
  * from R2 and from the edge cache after that, and the archive's name (its
  * build date) is in the path, so a tile URL never changes meaning.
  *
+ * It answers on tiles.wildloop.org and tiles.mapshq.org alike: one archive,
+ * one bucket, tile URLs in tiles.json built from whichever host was asked.
+ *
  * Deployed by `buddy deploy` from config/cloud.ts `infrastructure.workers`.
  */
 import { createTileWorker } from 'ts-maps/worker'
