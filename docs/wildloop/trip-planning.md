@@ -12,6 +12,15 @@ Somebody planning a run in another city finds the town, sees its trails, plans o
 
 The file lives beside the app database (`GAZETTEER_PATH`, or the database directory). The deploy runs `./buddy geo:import --if-missing` after migrating: it builds the file once per server and never fails a deploy — if GeoNames is unreachable, place search answers `available: false` and the next deploy tries again. Rebuild by hand with `./buddy geo:import` (optionally `--dataset cities500` for villages too). The GeoNames licence (CC BY 4.0) asks for credit; the API returns the line in `attribution`.
 
+### Street addresses from MapsHQ
+
+`/api/geo/search` can be answered by [MapsHQ](https://github.com/stacksjs/mapshq) first, which adds street addresses to the towns, with the gazetteer behind it (`config/geo.ts`, `app/Support/placeSearch.ts`). It is off by default: search stays on the gazetteer until both of these are set.
+
+1. Connect the app with `buddy hq:connect mapshq`, which writes the secret key to the environment as `MAPSHQ_KEY` (`MAPSHQ_URL` names a staging host; `https://api.mapshq.org` otherwise). For production, put the key in `.env.production` with `buddy env:set`.
+2. Set `GEO_SEARCH_SOURCE=mapshq`.
+
+Then a ts-maps `GeocoderChain` asks MapsHQ with the request's `lat`/`lng`, `countries`, `bbox` and `limit`, and the gazetteer answers instead whenever MapsHQ takes longer than `MAPSHQ_SEARCH_TIMEOUT_MS` (1500 by default), fails, is rate-limited, or finds nothing. A MapsHQ answer is reused for `MAPSHQ_SEARCH_CACHE_MS` (60000) for the same query and bias. The route, its parameters and its `{ success, available, results, attribution }` response are unchanged; `attribution` is the answering source's. Each request logs `[geo/search] source=mapshq|gazetteer|none`, never the query, so the fallback rate can be read from the logs. To switch back, unset `GEO_SEARCH_SOURCE`. `/api/geo/reverse` stays on the gazetteer until MapsHQ ships full reverse geocoding.
+
 ## Plans
 
 A plan (`trip_plans`, `app/Models/TripPlan.ts`) is a destination point and a calendar day:

@@ -1,30 +1,32 @@
-import { GEONAMES_ATTRIBUTION, parseGazetteerQuery } from 'ts-maps/gazetteer'
-import { openGazetteer } from '../../Support/gazetteer'
+import { parseGazetteerQuery } from 'ts-maps/gazetteer'
+import { searchPlacesConfigured } from '../../Support/placeSearch'
 
 /**
- * GET /api/geo/search?q=San Diego — towns and cities by name, for planning a
- * trip somewhere you are not.
+ * GET /api/geo/search?q=San Diego — places by name, for planning a trip
+ * somewhere you are not.
  *
- * Answered from the GeoNames gazetteer on this server (ts-maps/gazetteer), so
- * what someone types never leaves it and there is no quota to run out of
- * while they type. Same `{ results }` shape as the ts-maps GazetteerGeocoder
- * expects, so a map's search box can point straight at this route.
+ * Answered from the GeoNames gazetteer on this server (ts-maps/gazetteer):
+ * towns and cities, with no quota to run out of while someone types. With
+ * `GEO_SEARCH_SOURCE=mapshq` and a MapsHQ key (config/geo.ts), MapsHQ answers
+ * first, street addresses included, and the gazetteer still answers whenever
+ * MapsHQ is slow, down or finds nothing (app/Support/placeSearch.ts). `lat`,
+ * `lng`, `countries` and `bbox` bias either. Same `{ results }` shape as the
+ * ts-maps GazetteerGeocoder expects, so a map's search box can point straight
+ * at this route.
  *
- * Before `buddy geo:import` has run there is nothing to search: that answers
- * `available: false` with no results rather than an error, and the page says
- * place search is not ready instead of "no matches".
+ * With nothing to search (no `buddy geo:import` yet, and no MapsHQ answer)
+ * this answers `available: false` with no results rather than an error, and
+ * the page says place search is not ready instead of "no matches".
  */
 export default new Action({
   name: 'Geo Search',
-  description: 'Search towns and cities by name',
+  description: 'Search places by name',
   method: 'GET',
   async handle(request) {
     const { query, options } = parseGazetteerQuery(key => request.get(key))
-    const gazetteer = openGazetteer()
-    if (!gazetteer)
+    const answer = await searchPlacesConfigured(query, options)
+    if (!answer.available)
       return response.json({ success: true, available: false, results: [] })
-
-    const results = gazetteer.searchSync(query, { ...options, limit: Math.min(options.limit ?? 6, 10) })
-    return response.json({ success: true, available: true, results, attribution: GEONAMES_ATTRIBUTION })
+    return response.json({ success: true, available: true, results: answer.results, attribution: answer.attribution })
   },
 })
