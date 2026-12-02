@@ -11,6 +11,14 @@ name: Tiles
 #
 # Publishing is the server rewriting tiles.json, and only after the new archive
 # is fully uploaded and checked, so a failed week leaves last week's map.
+#
+# A failed week must still be noticed. `check` judges the tiles from the
+# bucket, not from the machines (a failed build terminates itself within a
+# minute): it fails when the newest build reported FAILED or fell silent, or
+# when tiles.json is more than eight days old. A failed run opens a
+# `tiles-alert` issue (scripts/tiles/alert.ts) with the build version, the
+# failing step and the log's tail, once per distinct problem; the next passing
+# check closes it.
 on:
   schedule:
     # Sunday 03:00 UTC: the quietest hour on the map, after the planet
@@ -32,6 +40,8 @@ concurrency:
 
 permissions:
   contents: read
+  # The alert issue.
+  issues: write
 
 jobs:
   tiles:
@@ -57,4 +67,20 @@ jobs:
           # bucket, whose S3 keys ts-cloud derives from them for the machine.
           DOTENV_PRIVATE_KEY_PRODUCTION: ${{ secrets.DOTENV_PRIVATE_KEY_PRODUCTION }}
           COMMAND: ${{ github.event.inputs.command || (github.event.schedule == '0 3 * * 0' && 'launch') || 'check' }}
+          TILES_ALERT_FILE: ${{ runner.temp }}/tiles-alert.json
         run: bun scripts/tiles/build-planet.ts "$COMMAND"
+
+      - name: Alert
+        if: failure()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TILES_ALERT_FILE: ${{ runner.temp }}/tiles-alert.json
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: bun scripts/tiles/alert.ts open
+
+      - name: Close a resolved alert
+        if: success() && (github.event.inputs.command || (github.event.schedule == '0 3 * * 0' && 'launch') || 'check') == 'check'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: bun scripts/tiles/alert.ts resolve

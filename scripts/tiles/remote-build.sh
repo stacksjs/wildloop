@@ -25,6 +25,13 @@ set +a
 : "${TS_MAPS_VERSION:?TS_MAPS_VERSION must be set: the launcher passes the version package.json pins}"
 echo $$ > build.pid
 
+# The step this build is on, in the log and in /root/tiles/STEP, which report.ts puts in
+# the status record: a failure says where it happened after the machine is gone.
+step() {
+  echo "==> $1"
+  echo "$1" > /root/tiles/STEP 2>/dev/null || true
+}
+
 # Whatever happens, this machine is gone within twelve hours: a shutdown from
 # inside terminates it. The check job terminates it far sooner.
 shutdown -P +720 >/dev/null 2>&1 || true
@@ -33,7 +40,7 @@ shutdown -P +720 >/dev/null 2>&1 || true
 # apt is locked until cloud-init has finished its own first-boot run. Until Bun
 # is in, this machine cannot report; the check job allows it an hour of
 # silence for exactly this stretch.
-echo "==> packages"
+step "packages"
 cloud-init status --wait >/dev/null 2>&1 || true
 export DEBIAN_FRONTEND=noninteractive
 apt-get update -qq
@@ -75,20 +82,32 @@ export WORKDIR
 # FAILED on its own when this script's process is gone without saying so.
 setsid nohup bash -c "while true; do '$BUN' /root/tiles/report.ts auto >/dev/null 2>&1; sleep 300; done" >/dev/null 2>&1 < /dev/null &
 
+# Absolute paths throughout: the build changes directory, and a relative
+# report.ts once meant a failure after `cd "$WORKDIR"` could not be reported.
+# The final record goes up before the machine shuts down, with the step and
+# the log's tail: once it is gone, that record is all the check and the alert
+# have. Tried three times, so one failed write to R2 does not lose it; if all
+# fail, the record stays RUNNING, falls silent and fails the check anyway.
 finish() {
-  echo "$1" > STATUS 2>/dev/null || true
-  "$BUN" report.ts "$1" || true
+  echo "$1" > /root/tiles/STATUS 2>/dev/null || true
+  for attempt in 1 2 3; do
+    if "$BUN" /root/tiles/report.ts "$1"; then
+      break
+    fi
+    echo "status report failed (attempt $attempt)"
+    sleep 10
+  done
   # Reported; nothing left for this machine to do. Terminates it.
   shutdown -h +1 >/dev/null 2>&1 || true
 }
-trap 'echo "build failed at line $LINENO"; finish FAILED' ERR
-"$BUN" report.ts RUNNING || true
+trap 'echo "build failed in step \"$(cat /root/tiles/STEP 2>/dev/null)\" at line $LINENO"; finish FAILED' ERR
+"$BUN" /root/tiles/report.ts RUNNING || true
 
 # Prove the upload path before spending hours building something to upload:
 # write, read back and delete a small object through R2's S3 endpoint with the
 # credentials publish.ts will use. A bad key, a missing bucket or an endpoint
 # this datacentre cannot reach fails here, in the first minutes.
-echo "==> R2 preflight"
+step "R2 preflight"
 "$BUN" -e '
   const s3 = new Bun.S3Client({ endpoint: process.env.R2_ENDPOINT, region: "auto", accessKeyId: process.env.R2_ACCESS_KEY_ID, secretAccessKey: process.env.R2_SECRET_ACCESS_KEY, bucket: process.env.R2_BUCKET })
   const key = `_builds/${process.env.VERSION}/preflight`
@@ -106,7 +125,7 @@ fi
 
 PLANETILER_VERSION=0.10.2
 if [ ! -f "$WORKDIR/planetiler.jar" ]; then
-  echo "==> planetiler ${PLANETILER_VERSION}"
+  step "planetiler ${PLANETILER_VERSION} download"
   curl -fsSL -o "$WORKDIR/planetiler.jar" "https://github.com/onthegomap/planetiler/releases/download/v${PLANETILER_VERSION}/planetiler.jar"
 fi
 
@@ -135,7 +154,7 @@ else
 fi
 osm=()
 [ -n "${OSM_URL:-}" ] && osm=(--osm_url="$OSM_URL")
-echo "==> planetiler planet build (${memory}g RAM, heap ${heap}g, ${storage[*]}, work in ${WORKDIR})"
+step "planetiler planet build (${memory}g RAM, heap ${heap}g, ${storage[*]}, work in ${WORKDIR})"
 cd "$WORKDIR"
 java -Xmx"${heap}g" -Djava.io.tmpdir="$WORKDIR/tmp" -jar planetiler.jar \
   --area=planet --bounds=world \
@@ -147,7 +166,7 @@ java -Xmx"${heap}g" -Djava.io.tmpdir="$WORKDIR/tmp" -jar planetiler.jar \
 
 ls -la "$WORKDIR/planet.pmtiles"
 
-echo "==> verify and publish"
+step "verify and publish"
 mkdir -p /root/tiles/publish
 cp /root/tiles/publish.ts /root/tiles/publish/
 cd /root/tiles/publish

@@ -23,6 +23,15 @@
  *           and terminate it once it is DONE, FAILED, silent for an hour or
  *           older than eight hours. The machine terminates itself on DONE and
  *           FAILED; this is the net. Also removes security groups left over.
+ *           Then, machines or not, judge the tiles from the bucket
+ *           (scripts/tiles/health.ts): the newest build's record and the age
+ *           of tiles.json. A failed, silent or stale state exits non-zero and
+ *           writes the alert to $TILES_ALERT_FILE for scripts/tiles/alert.ts.
+ *
+ * `launch` records the build before the machine starts it: _builds/latest.json
+ * names it and its status.json says RUNNING. A machine that dies before it can
+ * report, or that fails and is gone by the next check, still leaves a record
+ * the check reads.
  *
  * `smoke` rehearses both on the smallest machine, a cent and a few minutes.
  *
@@ -36,11 +45,13 @@
  *
  * Run: bun scripts/tiles/build-planet.ts launch|check|smoke [--type=m7gd.16xlarge]
  */
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import type { BuildStatus } from './health'
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import process from 'node:process'
 import { EC2Client, R2Provider, r2Endpoint, r2S3Credentials, SSMClient } from '@stacksjs/ts-cloud'
+import { assessTiles } from './health'
 import { repoTsMapsVersion } from './versions'
 
 const ROOT = join(import.meta.dir, '../..')
@@ -132,24 +143,24 @@ async function buildMachines(): Promise<BuildMachine[]> {
   }))
 }
 
-interface BuildStatus {
-  state: 'RUNNING' | 'DONE' | 'FAILED'
-  version: string
-  /** The ts-maps that checked the archive. */
-  tsMaps?: string
-  line: string
-  tail?: string[]
-  machine?: { disk?: string, memory?: string, load?: string }
-  updatedAt: string
+/** A JSON object from the bucket through the public domain, or null. */
+async function readPublic<T>(path: string): Promise<T | null> {
+  // Through the public domain rather than the S3 endpoint: a plain GET from
+  // anywhere, and a query string so no cache answers for the machine. A
+  // second try, so one dropped request is not reported as a missing record.
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const response = await fetch(`${PUBLIC_URL}/${path}?t=${Date.now()}`).catch(() => null)
+    if (response?.ok)
+      return await response.json().catch(() => null) as T | null
+    if (response?.status === 404)
+      return null
+    await sleep(5_000)
+  }
+  return null
 }
 
-async function readStatus(version: string): Promise<BuildStatus | null> {
-  // Through the public domain rather than the S3 endpoint: a plain GET from
-  // anywhere, and a query string so no cache answers for the machine.
-  const response = await fetch(`${PUBLIC_URL}/_builds/${version}/status.json?t=${Date.now()}`).catch(() => null)
-  if (!response?.ok)
-    return null
-  return await response.json().catch(() => null) as BuildStatus | null
+function readStatus(version: string): Promise<BuildStatus | null> {
+  return readPublic<BuildStatus>(`_builds/${version}/status.json`)
 }
 
 /** The newest planet.osm.pbf in the AWS Open Data mirror. */
@@ -185,6 +196,12 @@ async function launch(smoke: boolean): Promise<string> {
   if (!bucket)
     throw new Error(`R2 bucket ${BUCKET} does not exist yet. Deploy Wildloop (it is declared in config/cloud.ts) and run this again.`)
   const credentials = await r2S3Credentials({ apiToken, accountId })
+  const bucketClient = new Bun.S3Client({ endpoint: r2Endpoint(accountId), region: 'auto', accessKeyId: credentials.accessKeyId, secretAccessKey: credentials.secretAccessKey, bucket: BUCKET })
+  const record = (state: BuildStatus['state'], line: string): Promise<number> => bucketClient.file(`_builds/${version}/status.json`).write(
+    JSON.stringify({ state, version, tsMaps, step: 'launch', line, tail: [line], updatedAt: new Date().toISOString() } satisfies BuildStatus),
+    { type: 'application/json' },
+  )
+  let recorded = false
   const planet = smoke ? '' : await latestPlanet()
   if (planet)
     console.log(`planet: ${planet}`)
@@ -278,6 +295,13 @@ async function launch(smoke: boolean): Promise<string> {
     ssh(ip, keyPath, 'sudo mkdir -p /root/tiles && sudo sh -c "umask 077 && cat > /root/tiles/tiles.env"', `${env}\n`)
     for (const file of ['remote-build.sh', 'report.ts', 'publish.ts'])
       ssh(ip, keyPath, `sudo sh -c "cat > /root/tiles/${file}"`, readFileSync(join(import.meta.dir, file), 'utf8'))
+    // Recorded before the build starts, so a machine that dies before it
+    // reports leaves a RUNNING record that falls silent and fails the check.
+    // A smoke run is not the newest build of the map and leaves latest.json.
+    await record('RUNNING', `launched on ${instanceId}; installing`)
+    recorded = true
+    if (!smoke)
+      await bucketClient.file('_builds/latest.json').write(JSON.stringify({ version, launchedAt: new Date().toISOString() }), { type: 'application/json' })
     // Only the build is backgrounded, not a list before it: a backgrounded
     // and-list runs in a subshell that keeps this SSH session open until the
     // build ends, which once held a CI job for half an hour.
@@ -287,6 +311,11 @@ async function launch(smoke: boolean): Promise<string> {
     launched = true
     console.log(`build ${version} started; it reports to ${PUBLIC_URL}/_builds/${version}/status.json`)
     return version
+  }
+  catch (error) {
+    if (recorded)
+      await record('FAILED', `launch failed: ${(error as Error).message.slice(0, 300)}`).catch(() => {})
+    throw error
   }
   finally {
     // The key only ever let us in to start the build. Gone either way.
@@ -316,10 +345,10 @@ async function deleteLeftoverGroups(): Promise<void> {
   }
 }
 
-/** Returns false when a build ended in failure, so CI goes red. */
+/** Returns false when a build failed, went silent or the map is stale, so CI goes red. */
 async function check(): Promise<boolean> {
   const machines = await buildMachines()
-  let ok = true
+  const reaped: Array<{ version: string, reason: string }> = []
   for (const machine of machines) {
     const version = machine.tags['tiles-version'] ?? ''
     const ageHours = (Date.now() - machine.launched) / 3_600_000
@@ -344,15 +373,30 @@ async function check(): Promise<boolean> {
       console.log(`  last lines:\n    ${status.tail.slice(-25).join('\n    ')}\n  machine:\n    ${[status.machine?.disk, status.machine?.memory].filter(Boolean).join('\n').split('\n').join('\n    ')}`)
     await ec2.terminateInstances([machine.id])
     console.log(`  terminated (${reason})`)
-    if (reason !== 'finished')
-      ok = false
-    else if (!machine.tags['tiles-smoke'])
+    reaped.push({ version, reason })
+    if (reason === 'finished' && !machine.tags['tiles-smoke'])
       console.log(`  published ${PUBLIC_URL}/tiles.json → planet/${version}.pmtiles`)
   }
   if (machines.length === 0)
     console.log('no build in flight')
   await deleteLeftoverGroups()
-  return ok
+
+  // Machines or not: what the bucket says about the newest build and the map.
+  const pointer = await readPublic<{ version?: string }>('_builds/latest.json')
+  const latestVersion = pointer?.version
+  const health = assessTiles({
+    latest: latestVersion ? { version: latestVersion, status: await readStatus(latestVersion) } : null,
+    published: await readPublic<{ version?: string }>('tiles.json'),
+    now: Date.now(),
+    reaped,
+  })
+  for (const problem of health.problems)
+    console.log(`::error::${problem.message}`)
+  if (health.ok)
+    console.log(`tiles healthy: newest build ${latestVersion ?? 'not recorded'}`)
+  else if (health.alert && process.env.TILES_ALERT_FILE)
+    writeFileSync(process.env.TILES_ALERT_FILE, JSON.stringify(health.alert))
+  return health.ok
 }
 
 if (command === 'launch') {

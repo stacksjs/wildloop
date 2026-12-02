@@ -123,6 +123,30 @@ reads its credentials from `.env.production`: `TILES_AWS_ACCESS_KEY_ID` and
 `TILES_AWS_SECRET_ACCESS_KEY` for EC2, and `CLOUDFLARE_API_TOKEN` with
 `CLOUDFLARE_ACCOUNT_ID` for R2.
 
+### When a build fails
+
+Nothing waits on the build machine, and a failed build terminates itself a
+minute after reporting, so the hourly `check` judges the tiles from the bucket
+instead (`scripts/tiles/health.ts`):
+
+- `_builds/latest.json` names the newest build `launch` started, and
+  `_builds/<version>/status.json` is its last report: state, the step it was
+  on, the ts-maps version and the log's last lines. `launch` writes both before
+  the machine starts, so even a machine that dies before it can report leaves
+  a record.
+- The check fails when that build reported `FAILED`, when it says `RUNNING`
+  but has not reported for an hour, when `tiles.json` is more than eight days
+  old (whether or not a build ran), or when it had to terminate a machine for
+  any reason but having finished.
+- A failed run opens an issue labelled `tiles-alert` (`scripts/tiles/alert.ts`)
+  with the build version, the failing step, the log's tail and a link to the
+  run. The same problem is posted once, not every hour; a new one is a comment
+  on the open issue. The next passing check closes it.
+
+The map keeps serving the last good archive throughout: `tiles.json` is only
+rewritten after a complete, checked upload. Re-run with the Tiles workflow's
+`launch` once the cause is fixed.
+
 ### The ts-maps the build uses
 
 The build machine reads the finished archive back with ts-maps before it is
