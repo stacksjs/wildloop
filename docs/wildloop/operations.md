@@ -129,8 +129,33 @@ The Worker answers on `tiles.wildloop.org` and `tiles.mapshq.org` (MapsHQ's
 name for the same tiles). Both serve the same archive from the same bucket;
 nothing is copied. `tiles.json` builds its tile URLs from the host it was
 asked on, and tiles the Worker stores back in the bucket are keyed without the
-host, so the two share them. Each host starts with its own edge cache. The
-build and its `check` only ever use `tiles.wildloop.org`.
+host, so the two share them. The build and its `check` only ever use
+`tiles.wildloop.org`.
+
+The hosts behave differently only in what `cloud/workers/mapshq-tiles.ts`
+adds for `tiles.mapshq.org`, and `tiles.wildloop.org` is served exactly as
+before (`tests/unit/tiles-worker.test.ts` compares the two configurations):
+
+- **Keys.** A publishable key (`mapshq_pk_…`) in the `X-MapsHQ-Key` header or
+  as `?key=`, looked up by its SHA-256 in the `MAPSHQ_KEYS` KV namespace MapsHQ
+  publishes key statuses to (`{ active, origins? }`), remembered for a minute
+  per isolate. Missing, unknown, revoked, secret or origin-mismatched keys get
+  MapsHQ's problem JSON (`missing_key`, `invalid_key`, `secret_key_in_url`,
+  `scope_not_allowed`, `origin_not_allowed`), never cached. With no
+  `MAPSHQ_KEYS` bound, every request on that host is refused as `unavailable`.
+- **Usage.** One data point per tile, TileJSON or object served to a key, into
+  the `MAPSHQ_TILE_USAGE` Analytics Engine dataset: the key's hash as the
+  index, `kind`, cache tier, status and archive as blobs, a count and bytes as
+  doubles. Never the key itself. Unbound, nothing is counted.
+- **Branding.** Its TileJSON is named MapsHQ and carries MapsHQ's attribution
+  with the OpenMapTiles and OpenStreetMap credits, replacing the Wildloop line
+  `scripts/tiles/publish.ts` writes; the stored `tiles.json` is not changed.
+- **Cache.** Both hosts key the edge cache on `https://tiles.wildloop.org`
+  (`cacheOrigin`), the origin it always used, so a tile cached for one host is
+  a hit on the other.
+
+The two bindings are declared under `infrastructure.workers.tiles.bindings`
+once MapsHQ settles the key store (M159) and the usage sink (M160).
 
 `tiles.mapshq.org` attaches on the first deploy after the `mapshq.org` zone is
 active in the same Cloudflare account, with a deploy token that has Zone:Read

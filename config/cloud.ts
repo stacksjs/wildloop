@@ -630,6 +630,13 @@ export const tsCloud: TsCloudConfig = {
      * serve identical tiles from one archive. It attaches once the mapshq.org
      * zone is active in this Cloudflare account (M91); until then deploy
      * cannot resolve the zone, warns, and attaches nothing.
+     *
+     * On that host only, the Worker checks MapsHQ keys, records usage and
+     * presents MapsHQ's TileJSON (cloud/workers/mapshq-tiles.ts). It reads
+     * the keys from a MAPSHQ_KEYS KV namespace and writes usage to a
+     * MAPSHQ_TILE_USAGE Analytics Engine dataset; both are bound here once
+     * MapsHQ settles them (M159, M160). Until MAPSHQ_KEYS is bound, every
+     * request on tiles.mapshq.org is refused as unavailable.
      */
     workers: {
       tiles: {

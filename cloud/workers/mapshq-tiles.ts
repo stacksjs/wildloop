@@ -1,0 +1,162 @@
+/**
+ * What the tiles Worker does differently on tiles.mapshq.org: MapsHQ's key
+ * check, its usage records and its TileJSON branding. tiles.wildloop.org is
+ * never touched by any of it: every hook here returns at once for any other
+ * host, so that hostname is served exactly as before.
+ *
+ * - Keys (stacksjs/mapshq M159). A publishable key (`mapshq_pk_…`) in the
+ *   `X-MapsHQ-Key` header, or as `?key=` for tile and TileJSON URLs; a secret
+ *   key in a URL is refused, as everywhere in MapsHQ (ADR 0004). The key is
+ *   looked up by its SHA-256 in the key-status store MapsHQ publishes to
+ *   (`MAPSHQ_KEYS`, a KV namespace of `{ active, origins? }` by hash), with a
+ *   minute's memory per isolate, so a revocation reaches the edge within the
+ *   store's own propagation plus a minute. A browser request from an origin
+ *   the key does not list is refused. Refusals are MapsHQ's problem+json
+ *   errors, never cached. Without the store bound, every request on this
+ *   host is refused as `unavailable`: no key can be checked, so none passes.
+ * - Usage (M160). One data point per tile, TileJSON or object served to a
+ *   key, into the `MAPSHQ_TILE_USAGE` Analytics Engine dataset, after the
+ *   response and never in its way. Unbound, nothing is counted: tiles are not
+ *   metered at launch (MapsHQ ADR 0005).
+ * - Branding (M161). This host's TileJSON is named MapsHQ and carries
+ *   MapsHQ's attribution with the data credits the licences require, in
+ *   place of the Wildloop line the build publishes.
+ *
+ * The stores are bound under `infrastructure.workers.tiles.bindings` in
+ * config/cloud.ts once M159 and M160 settle them.
+ */
+import type { AuthorizeResult, TileJSONHostFields, TileServedEvent, TileWorkerEnv } from 'ts-maps/worker'
+
+export const MAPSHQ_TILES_HOST = 'tiles.mapshq.org'
+export const MAPSHQ_KEY_HEADER = 'X-MapsHQ-Key'
+
+/** The TileJSON fields tiles.mapshq.org presents, data credits included. */
+export const MAPSHQ_TILEJSON: TileJSONHostFields = {
+  name: 'MapsHQ',
+  description: 'The MapsHQ planet basemap, in the OpenMapTiles schema',
+  attribution: '<a href="https://mapshq.org">&copy; MapsHQ</a> &copy; <a href="https://openmaptiles.org/">OpenMapTiles</a> &copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>',
+}
+
+/** The parts of a Workers KV namespace the key check reads. */
+export interface KeyStore {
+  get: (key: string, type: 'json') => Promise<unknown>
+}
+
+/** The parts of an Analytics Engine dataset the usage hook writes. */
+export interface UsageSink {
+  writeDataPoint: (point: { indexes?: string[], blobs?: string[], doubles?: number[] }) => void
+}
+
+export interface MapsHQTilesEnv {
+  MAPSHQ_KEYS?: KeyStore
+  MAPSHQ_TILE_USAGE?: UsageSink
+}
+
+/** A key as the store publishes it, by the SHA-256 of the key. */
+export interface KeyStatus {
+  active: boolean
+  /** Origins a browser may use the key from; empty or absent for any. */
+  origins?: string[]
+}
+
+/** What the key check hands the usage hook. */
+export interface KeyContext {
+  keyHash: string
+}
+
+const MEMORY_MS = 60_000
+const memory = new Map<string, { status: KeyStatus | null, until: number }>()
+
+/** Forget remembered key statuses (tests). */
+export function forgetKeys(): void {
+  memory.clear()
+}
+
+export function isMapsHQHost(request: Request): boolean {
+  return new URL(request.url).hostname.toLowerCase() === MAPSHQ_TILES_HOST
+}
+
+export async function sha256Hex(text: string): Promise<string> {
+  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text))
+  return [...new Uint8Array(digest)].map(b => b.toString(16).padStart(2, '0')).join('')
+}
+
+const TITLES: Record<string, string> = {
+  missing_key: 'A MapsHQ key is required',
+  invalid_key: 'The MapsHQ key is not valid',
+  secret_key_in_url: 'Secret keys may not be sent in a URL',
+  scope_not_allowed: 'This key may not load tiles',
+  origin_not_allowed: 'The key is not allowed from this origin',
+  unavailable: 'Tile access is unavailable',
+}
+
+/** A MapsHQ problem+json error (ADR 0004), never cached. */
+export function problem(status: number, code: string, detail?: string): Response {
+  const body = { type: `https://mapshq.org/errors/${code}`, title: TITLES[code] ?? code, status, code, ...(detail ? { detail } : {}), request_id: `req_${crypto.randomUUID()}` }
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { 'Content-Type': 'application/problem+json', 'Cache-Control': 'no-store' },
+  })
+}
+
+async function keyStatus(store: KeyStore, keyHash: string, now: number): Promise<KeyStatus | null> {
+  const known = memory.get(keyHash)
+  if (known && known.until > now)
+    return known.status
+  const found = await store.get(keyHash, 'json') as KeyStatus | null
+  const status = found && typeof found.active === 'boolean' ? found : null
+  memory.set(keyHash, { status, until: now + MEMORY_MS })
+  return status
+}
+
+/** The request's origin as a browser states it, from `Origin` or else `Referer`. */
+function requestOrigin(request: Request): string | null {
+  const origin = request.headers.get('Origin')
+  if (origin && origin !== 'null')
+    return origin
+  const referer = request.headers.get('Referer')
+  try {
+    return referer ? new URL(referer).origin : null
+  }
+  catch {
+    return null
+  }
+}
+
+/** The key check: the tile Worker's `authorize`. Nothing for any host but MapsHQ's. */
+export async function authorizeMapsHQ(request: Request, env: TileWorkerEnv, now: number = Date.now()): Promise<AuthorizeResult> {
+  if (!isMapsHQHost(request))
+    return undefined
+  const fromUrl = new URL(request.url).searchParams.get('key')
+  const key = request.headers.get(MAPSHQ_KEY_HEADER) ?? fromUrl
+  if (!key)
+    return problem(401, 'missing_key', `Send a publishable key in the ${MAPSHQ_KEY_HEADER} header or as ?key=`)
+  if (key.startsWith('mapshq_sk_'))
+    return fromUrl === key ? problem(403, 'secret_key_in_url', 'Use a publishable key (mapshq_pk_…) in tile URLs') : problem(403, 'scope_not_allowed', 'Tiles take a publishable key (mapshq_pk_…)')
+  if (!key.startsWith('mapshq_pk_'))
+    return problem(401, 'invalid_key')
+  const store = (env as MapsHQTilesEnv).MAPSHQ_KEYS
+  if (!store)
+    return problem(503, 'unavailable', 'Keys cannot be checked on this host yet')
+  const keyHash = await sha256Hex(key)
+  const status = await keyStatus(store, keyHash, now)
+  if (!status?.active)
+    return problem(401, 'invalid_key')
+  const origin = requestOrigin(request)
+  if (origin && status.origins?.length && !status.origins.includes(origin))
+    return problem(403, 'origin_not_allowed', `${origin} is not among this key's origins`)
+  return { context: { keyHash } satisfies KeyContext }
+}
+
+/** The usage hook: the tile Worker's `onServed`. Only what was served to a MapsHQ key. */
+export function recordMapsHQUsage(event: TileServedEvent, env: TileWorkerEnv): void {
+  const context = event.context as KeyContext | undefined
+  const sink = (env as MapsHQTilesEnv).MAPSHQ_TILE_USAGE
+  if (event.host.toLowerCase() !== MAPSHQ_TILES_HOST || !context?.keyHash || !sink)
+    return
+  sink.writeDataPoint({
+    indexes: [context.keyHash],
+    blobs: [event.kind, event.cacheTier, String(event.status), event.archive],
+    doubles: [1, event.bytes],
+  })
+}

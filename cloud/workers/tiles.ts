@@ -14,12 +14,30 @@
  *
  * Deployed by `buddy deploy` from config/cloud.ts `infrastructure.workers`.
  */
+import type { TileWorkerOptions } from 'ts-maps/worker'
 import { createTileWorker } from 'ts-maps/worker'
+import { authorizeMapsHQ, MAPSHQ_KEY_HEADER, MAPSHQ_TILEJSON, MAPSHQ_TILES_HOST, recordMapsHQUsage } from './mapshq-tiles'
 
-// A tile cut once is stored back in the bucket, and every other data center
-// fetches it from tiles-origin through the CDN (tiered cache) rather than
-// cutting it out of the archive again.
-export default createTileWorker({
+export const tileWorkerOptions: TileWorkerOptions = {
   binding: 'TILES',
+  // A tile cut once is stored back in the bucket, and every other data center
+  // fetches it from tiles-origin through the CDN (tiered cache) rather than
+  // cutting it out of the archive again.
   tileStore: { origin: 'https://tiles-origin.wildloop.org' },
-})
+  // Both hostnames share the edge cache's tiles under Wildloop's origin, the
+  // one they were always keyed on, so tiles.wildloop.org's keys do not change
+  // and a tile first served on either host is a hit on the other.
+  cacheOrigin: 'https://tiles.wildloop.org',
+  // tiles.mapshq.org only (cloud/workers/mapshq-tiles.ts): the key check, the
+  // usage records and the MapsHQ TileJSON. Each returns at once for
+  // tiles.wildloop.org, which is served exactly as before.
+  authorize: (request, env) => authorizeMapsHQ(request, env),
+  onServed: (event, env) => recordMapsHQUsage(event, env),
+  allowHeaders: [MAPSHQ_KEY_HEADER],
+  hosts: { [MAPSHQ_TILES_HOST]: MAPSHQ_TILEJSON },
+  // The MapsHQ attribution carries the data credits itself, in place of the
+  // published Wildloop line. Hosts without one keep the published line.
+  replaceAttribution: true,
+}
+
+export default createTileWorker(tileWorkerOptions)
