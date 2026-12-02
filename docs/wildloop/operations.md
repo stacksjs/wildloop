@@ -112,6 +112,35 @@ failed attempts an item stays on-device as needing attention instead of
 hammering the API indefinitely. Portable activity files are limited to 25 MB
 and 100,000 track points.
 
+## Map tiles
+
+The planet basemap is one PMTiles archive in the `wildloop-tiles` R2 bucket,
+served by the `wildloop-tiles` Worker (`cloud/workers/tiles.ts`, declared under
+`infrastructure.workers.tiles` in `config/cloud.ts`). `.github/workflows/tiles.yml`
+rebuilds it weekly on an EC2 machine that `scripts/tiles/build-planet.ts` rents
+for the job, and an hourly `check` finishes whatever is in flight. The build
+reads its credentials from `.env.production`: `TILES_AWS_ACCESS_KEY_ID` and
+`TILES_AWS_SECRET_ACCESS_KEY` for EC2, and `CLOUDFLARE_API_TOKEN` with
+`CLOUDFLARE_ACCOUNT_ID` for R2.
+
+### The ts-maps the build uses
+
+The build machine reads the finished archive back with ts-maps before it is
+published (`scripts/tiles/publish.ts`). It installs exactly the version
+`package.json` pins under `dependencies["ts-maps"]`, never the newest release,
+and the build's status record (`_builds/<version>/status.json`) names it as
+`tsMaps`. The pin must be an exact version; a range stops `launch` before
+anything is rented.
+
+To bump it, change that one line and refresh the lockfile:
+
+```bash
+# package.json: "ts-maps": "0.5.12"
+bun install
+```
+
+The next weekly build, or a manual `launch` from the Tiles workflow, uses it.
+
 ## Verification
 
 ```bash

@@ -2,8 +2,9 @@
  * Runs ON the build server: writes the build's state to the bucket, where the
  * hourly check job reads it back through https://tiles.wildloop.org.
  *
- * _builds/<version>/status.json holds { state, version, line, tail, machine,
- * updatedAt }. `tail` is the last sixty lines of the build log and `machine`
+ * _builds/<version>/status.json holds { state, version, tsMaps, line, tail,
+ * machine, updatedAt }, `tsMaps` being the ts-maps version that checks the
+ * archive. `tail` is the last sixty lines of the build log and `machine`
  * is disk, memory and load, so a build that dies can be diagnosed after its
  * server is gone. Nothing secret: planetiler's progress and this pipeline's
  * own `==>` steps.
@@ -57,6 +58,7 @@ const tail = lines.slice(-60)
 const status = {
   state,
   version,
+  tsMaps: process.env.TS_MAPS_VERSION ?? null,
   line: tail.at(-1)?.slice(0, 300) ?? '',
   tail,
   machine: {

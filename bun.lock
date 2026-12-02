@@ -16,7 +16,7 @@
         "craft-native": "^0.0.505",
         "stacks": "^0.75.628",
         "ts-health": "^0.1.0",
-        "ts-maps": "^0.5.5",
+        "ts-maps": "0.5.5",
         "ts-qr-codes": "^0.1.8",
         "ts-web-scraper": "^0.1.10",
       },

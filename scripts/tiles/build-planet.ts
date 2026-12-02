@@ -31,6 +31,9 @@
  * Stacks AWS account) for EC2, and CLOUDFLARE_API_TOKEN + CLOUDFLARE_ACCOUNT_ID,
  * from which ts-cloud derives the R2 S3 keys.
  *
+ * The machine checks the archive with the ts-maps version package.json pins
+ * (scripts/tiles/versions.ts), and its status record names that version.
+ *
  * Run: bun scripts/tiles/build-planet.ts launch|check|smoke [--type=m7gd.16xlarge]
  */
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
@@ -38,6 +41,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import process from 'node:process'
 import { EC2Client, R2Provider, r2Endpoint, r2S3Credentials, SSMClient } from '@stacksjs/ts-cloud'
+import { repoTsMapsVersion } from './versions'
 
 const ROOT = join(import.meta.dir, '../..')
 const BUCKET = 'wildloop-tiles'
@@ -131,6 +135,8 @@ async function buildMachines(): Promise<BuildMachine[]> {
 interface BuildStatus {
   state: 'RUNNING' | 'DONE' | 'FAILED'
   version: string
+  /** The ts-maps that checked the archive. */
+  tsMaps?: string
   line: string
   tail?: string[]
   machine?: { disk?: string, memory?: string, load?: string }
@@ -164,6 +170,8 @@ async function latestPlanet(): Promise<string> {
 
 async function launch(smoke: boolean): Promise<string> {
   const version = smoke ? `smoke-${Date.now()}` : new Date().toISOString().slice(0, 10).replaceAll('-', '')
+  // Read before renting anything: a range in package.json stops here.
+  const tsMaps = repoTsMapsVersion()
   const apiToken = envValue('CLOUDFLARE_API_TOKEN')
   const accountId = envValue('CLOUDFLARE_ACCOUNT_ID')
 
@@ -265,6 +273,7 @@ async function launch(smoke: boolean): Promise<string> {
       `VERSION=${version}`,
       `SMOKE=${smoke ? '1' : ''}`,
       `OSM_URL=${planet}`,
+      `TS_MAPS_VERSION=${tsMaps}`,
     ].join('\n')
     ssh(ip, keyPath, 'sudo mkdir -p /root/tiles && sudo sh -c "umask 077 && cat > /root/tiles/tiles.env"', `${env}\n`)
     for (const file of ['remote-build.sh', 'report.ts', 'publish.ts'])

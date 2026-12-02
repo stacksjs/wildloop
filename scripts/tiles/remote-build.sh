@@ -14,7 +14,7 @@
 #
 # Expects /root/tiles/tiles.env (written over SSH, never in user data) with:
 #   R2_ENDPOINT R2_ACCESS_KEY_ID R2_SECRET_ACCESS_KEY R2_BUCKET
-#   TILES_PUBLIC_URL VERSION [SMOKE] [OSM_URL]
+#   TILES_PUBLIC_URL VERSION TS_MAPS_VERSION [SMOKE] [OSM_URL]
 set -euo pipefail
 
 cd /root/tiles
@@ -22,6 +22,7 @@ set -a
 # shellcheck disable=SC1091
 source ./tiles.env
 set +a
+: "${TS_MAPS_VERSION:?TS_MAPS_VERSION must be set: the launcher passes the version package.json pins}"
 echo $$ > build.pid
 
 # Whatever happens, this machine is gone within twelve hours: a shutdown from
@@ -151,7 +152,8 @@ mkdir -p /root/tiles/publish
 cp /root/tiles/publish.ts /root/tiles/publish/
 cd /root/tiles/publish
 [ -f package.json ] || echo '{ "name": "tiles-publish", "private": true }' > package.json
-"$BUN" add ts-maps@latest >/dev/null
+# The version the repository pins (package.json), never whatever is newest.
+"$BUN" add "ts-maps@${TS_MAPS_VERSION}" >/dev/null
 "$BUN" publish.ts "$WORKDIR/planet.pmtiles"
 cd /root/tiles
 

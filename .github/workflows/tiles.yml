@@ -50,9 +50,11 @@ jobs:
 
       - name: Run
         env:
-          # The one secret, as in deploy.yml: everything else (HCLOUD_TOKEN,
-          # CLOUDFLARE_API_TOKEN, CLOUDFLARE_ACCOUNT_ID) is decrypted from
-          # .env.production with it.
+          # The one secret, as in deploy.yml. The build reads everything else
+          # from .env.production with it: TILES_AWS_ACCESS_KEY_ID and
+          # TILES_AWS_SECRET_ACCESS_KEY rent the EC2 build machine, and
+          # CLOUDFLARE_API_TOKEN with CLOUDFLARE_ACCOUNT_ID reach the R2
+          # bucket, whose S3 keys ts-cloud derives from them for the machine.
           DOTENV_PRIVATE_KEY_PRODUCTION: ${{ secrets.DOTENV_PRIVATE_KEY_PRODUCTION }}
           COMMAND: ${{ github.event.inputs.command || (github.event.schedule == '0 3 * * 0' && 'launch') || 'check' }}
         run: bun scripts/tiles/build-planet.ts "$COMMAND"
