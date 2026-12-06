@@ -30,12 +30,16 @@ export function canViewActivity(
 export async function blockedUserIdsFor(viewerId: number | null): Promise<Set<number>> {
   if (!viewerId)
     return new Set()
-  const outgoing = (await UserBlock.where('blocker_id', '=', viewerId).get()) ?? []
-  const incoming = (await UserBlock.where('blocked_id', '=', viewerId).get()) ?? []
-  return new Set([
-    ...outgoing.map((row: any) => row.blocked_id),
-    ...incoming.map((row: any) => row.blocker_id),
+  const [outgoing, incoming] = await Promise.all([
+    UserBlock.where('blocker_id', '=', viewerId).get().then(r => r ?? []),
+    UserBlock.where('blocked_id', '=', viewerId).get().then(r => r ?? []),
   ])
+  const ids = new Set<number>()
+  for (const row of outgoing as any[])
+    ids.add(row.blocked_id)
+  for (const row of incoming as any[])
+    ids.add(row.blocker_id)
+  return ids
 }
 
 export function maskRouteEndpoints<T extends { lat: number, lng: number }>(route: T[], metres: number): T[] {

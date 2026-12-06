@@ -54,17 +54,21 @@ async function processOne(bytes: Uint8Array): Promise<ProcessedAvatar> {
   }
 
   const square = centerSquare(image.width, image.height)
-  const cropped = square.size === image.width && square.size === image.height
+  let cropped: typeof image | undefined = square.size === image.width && square.size === image.height
     ? image
     : crop(image, { left: square.left, top: square.top, width: square.size, height: square.size })
+  // Release the full uncropped upload buffer immediately once the square crop is made.
+  image = undefined
 
   // Never scaled up: a small photo stays its own size rather than turning soft.
   const displayEdge = Math.min(square.size, AVATAR_LIMITS.displayEdge)
   const displayImage = displayEdge === square.size ? cropped : resize(cropped, { width: displayEdge, height: displayEdge })
+  // Release the full-resolution square buffer before encoding and downscaling to 128px thumb.
+  cropped = undefined
   const display = await encode(displayImage, 'jpeg', { quality: AVATAR_LIMITS.displayQuality } as any)
 
   const thumbEdge = Math.min(square.size, AVATAR_LIMITS.thumbEdge)
-  const thumbImage = thumbEdge === square.size ? cropped : resize(cropped, { width: thumbEdge, height: thumbEdge })
+  const thumbImage = thumbEdge === displayEdge ? displayImage : resize(displayImage, { width: thumbEdge, height: thumbEdge })
   const thumb = await encode(thumbImage, 'jpeg', { quality: AVATAR_LIMITS.thumbQuality } as any)
 
   return { display, thumb, size: displayEdge }

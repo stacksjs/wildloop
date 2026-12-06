@@ -145,18 +145,43 @@ export default new Action({
           return { alreadyProcessed: true, territory: null, previousXp: existingStats?.xp || 0 }
         }
 
-        const candidates = await tx.selectFrom('territories').selectAll().execute()
+        // Spatial bounding-box filter: only active/contested territories whose
+        // bounding box overlaps the new claim (or legacy rows lacking bbox
+        // columns) can possibly intersect, avoiding a full-table polygon scan.
+        const candidates = await tx.selectFrom('territories')
+          .select(['id', 'user_id', 'status', 'polygon_data'])
+          .where('status', 'in', ['active', 'contested'])
+          .where((eb: any) => eb.or([
+            eb('min_lat', 'is', null),
+            eb.and([
+              eb('min_lat', '<=', bounds.maxLat),
+              eb('max_lat', '>=', bounds.minLat),
+              eb('min_lng', '<=', bounds.maxLng),
+              eb('max_lng', '>=', bounds.minLng),
+            ]),
+          ]))
+          .execute()
         for (const candidate of candidates) {
-          if (!['active', 'contested'].includes(candidate.status) || !candidate.polygon_data) continue
+          if (!candidate.polygon_data) continue
           if (polygonsOverlap(simplified, geoJsonToCoordinates(candidate.polygon_data)))
             return { overlap: true, ownLand: candidate.user_id === userId, territory: null, previousXp: existingStats?.xp || 0 }
         }
+
+        const town = place?.trim()
+        const baseName = town ? `${town} Loop` : 'Unnamed Loop'
+        const sameNameRows = await tx.selectFrom('territories')
+          .select(['name'])
+          .where((eb: any) => eb.or([
+            eb('name', '=', baseName),
+            eb('name', 'like', `${baseName} %`),
+          ]))
+          .execute()
 
         await tx.insertInto('territories').values({
           user_id: userId,
           activity_id: activityId,
           parent_territory_id: null,
-          name: claimName(place, candidates.map((candidate: any) => candidate.name)),
+          name: claimName(place, sameNameRows.map((row: any) => row.name)),
           polygon_data: polygonData,
           bounding_box: boundingBox,
           min_lat: bounds.minLat,

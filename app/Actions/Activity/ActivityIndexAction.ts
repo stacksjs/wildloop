@@ -108,25 +108,92 @@ export default new Action({
       // The session drives visibility; `user_id` above filters the profile and
       // never grants viewer permissions.
       const viewerId = (await Auth.user().catch(() => null))?.id ?? null
-      const viewerFollowing = viewerId !== null
-        ? new Set(((await Follow.where('follower_id', '=', viewerId).get()) ?? []).map((f: any) => f.following_id))
-        : new Set<number>()
-      const blockedIds = await blockedUserIdsFor(viewerId)
+      const [viewerFollowing, blockedIds] = await Promise.all([
+        viewerId !== null
+          ? Follow.where('follower_id', '=', viewerId).get().then(rows => new Set((rows ?? []).map((f: any) => f.following_id)))
+          : Promise.resolve(new Set<number>()),
+        blockedUserIdsFor(viewerId),
+      ])
 
-      const query = userId
-        ? Activity.where('user_id', '=', userId)
-        : Activity.query()
-      const allRows = (await query.orderBy('completed_at', 'desc').get()) ?? []
-      const rows = allRows.filter((a: any) => canViewActivity(a, viewerId, viewerFollowing, blockedIds)
-        && (scope !== 'following' || viewerFollowing.has(a.user_id))
-        && (!activityType || a.activity_type === activityType))
-      const viewerKudos = viewerId === null ? new Set<number>() : new Set(((await Kudos.where('giver_id', '=', viewerId).get()) ?? []).map((row: any) => Number(row.activity_id)))
+      if (scope === 'following' && (viewerFollowing.size === 0 || (userId && !viewerFollowing.has(Number(userId))))) {
+        return response.json({
+          success: true,
+          activities: [],
+          meta: { offset: page.offset, limit: page.limit, total: 0, hasMore: false },
+        })
+      }
 
-      // Batch-load owners + trails so the feed gets names without N+1 lookups.
-      const userIds = [...new Set(rows.map((a: any) => a.user_id).filter(Boolean))]
-      const trailIds = [...new Set(rows.map((a: any) => a.trail_id).filter(Boolean))]
-      const users = userIds.length ? await User.whereIn('id', userIds).get() : []
-      const trails = trailIds.length ? await Trail.whereIn('id', trailIds).get() : []
+      // First scan only lightweight index columns (joined against `users` so
+      // orphaned rows are excluded in SQL) — never pull multi-MB `gpx_data`
+      // blobs for rows outside the requested page!
+      let indexQuery = db.selectFrom('activities')
+        .innerJoin('users', 'users.id', '=', 'activities.user_id')
+        .select(['activities.id as id', 'activities.user_id as user_id', 'activities.visibility as visibility'])
+      if (userId)
+        indexQuery = indexQuery.where('activities.user_id', '=', userId)
+      if (activityType)
+        indexQuery = indexQuery.where('activities.activity_type', '=', activityType)
+      if (scope === 'following')
+        indexQuery = indexQuery.where('activities.user_id', 'in', [...viewerFollowing])
+
+      const indexRows = (await indexQuery.orderBy('activities.completed_at', 'desc').execute().catch(() => [])) as Array<{ id: number, user_id: number, visibility: string | null }>
+      const visibleIds: number[] = []
+      for (const row of indexRows) {
+        if (canViewActivity(row, viewerId, viewerFollowing, blockedIds))
+          visibleIds.push(Number(row.id))
+      }
+
+      const total = visibleIds.length
+      const pageIds = visibleIds.slice(page.offset, page.offset + page.limit)
+      const meta = { offset: page.offset, limit: page.limit, total, hasMore: page.offset + page.limit < total }
+
+      if (pageIds.length === 0)
+        return response.json({ success: true, activities: [], meta })
+
+      // Hydrate full activity rows, owners, trails, covers, privacy settings,
+      // kudos, and photos ONLY for the requested page slice.
+      const pageOrder = new Map(pageIds.map((id, i) => [id, i]))
+      const rawPageRows = (await Activity.whereIn('id', pageIds).get()) ?? []
+      const ownedRows = rawPageRows
+        .filter((a: any) => pageOrder.has(Number(a.id)))
+        .sort((a: any, b: any) => (pageOrder.get(Number(a.id)) ?? 0) - (pageOrder.get(Number(b.id)) ?? 0))
+
+      const userIds = [...new Set(ownedRows.map((a: any) => a.user_id).filter(Boolean))]
+      const trailIds = [...new Set(ownedRows.map((a: any) => a.trail_id).filter(Boolean))]
+      const photoIds = ownedRows
+        .map((a: any) => Number(a.id))
+        .filter((id: number) => Number.isInteger(id) && id > 0)
+
+      /*
+       * Coerced and filtered before they reach `db.unsafe` below, which is the
+       * only thing making this safe: nothing but a positive integer survives.
+       *
+       * `db.unsafe` rather than a plain interpolation, because `db.sql` binds
+       * what it interpolates. `IN (${ids.join(',')})` becomes `IN (?)` with
+       * the string "1,2,3", which equals no id at all — so a feed of one
+       * activity showed its photo and a feed of two showed none, silently and
+       * without an error.
+       */
+      const [users, trails, viewerKudos, hideMetres, photoRows] = await Promise.all([
+        userIds.length ? User.whereIn('id', userIds).get().then(r => r ?? []) : Promise.resolve([]),
+        trailIds.length ? Trail.whereIn('id', trailIds).get().then(r => r ?? []) : Promise.resolve([]),
+        viewerId === null
+          ? Promise.resolve(new Set<number>())
+          : Kudos.where('giver_id', '=', viewerId).whereIn('activity_id', pageIds).get()
+              .then(rows => new Set((rows ?? []).map((row: any) => Number(row.activity_id))))
+              .catch(() => new Set<number>()),
+        hiddenEndMetres(userIds),
+        photoIds.length
+          ? db.sql`
+              SELECT activity_id, uuid, user_id, width, height, position, created_at,
+                     ROW_NUMBER() OVER (PARTITION BY activity_id ORDER BY position ASC, id ASC) AS rank,
+                     COUNT(*) OVER (PARTITION BY activity_id) AS total
+              FROM activity_photos
+              WHERE status = 'visible' AND activity_id IN (${db.unsafe(photoIds.join(','))})
+            `.execute().catch(() => []) as Promise<any[]>
+          : Promise.resolve([]),
+      ])
+
       const userName = new Map(users.map((u: any) => [u.id, u.name]))
       const userAvatar = new Map(users.map((u: any) => [u.id, avatarOf(u)]))
       const trailName = new Map(trails.map((t: any) => [t.id, t.name]))
@@ -144,62 +211,12 @@ export default new Action({
         image: typeof t.image === 'string' && t.image ? t.image : null,
       }]))
 
-      /*
-       * Route previews.
-       *
-       * The feed used to look these up in the browser's own store, which holds
-       * the two hundred featured trails the catalog page loads. Against a
-       * catalog of ~600,000 that never matches: an activity is almost never on
-       * a featured trail, so every card in the feed fell back to an empty grey
-       * box where its picture should be.
-       *
-       * The server has the answer in hand — it has already batch-loaded these
-       * trails to get their names — so it sends the shape with the activity.
-       *
-       * Privacy settings are batch-loaded for the same reason the names are:
-       * one query rather than one per card.
-       */
       const previewContext = {
         viewerId,
         trailGeometry,
-        hideMetres: await hiddenEndMetres(rows.map((a: any) => a.user_id)),
+        hideMetres,
       }
 
-      // Historical/dev databases can contain activities whose athlete was
-      // removed before foreign keys were enabled. Do not emit /athlete/null
-      // links or an actionable "Unknown" account into the social feed.
-      const ownedRows = rows.filter((activity: any) => userName.has(activity.user_id))
-
-      /*
-       * Photos, batched like the owners and trails above.
-       *
-       * A feed card shows the first one and a count, not the set, so this asks
-       * for what a card needs rather than every photo of every run on the
-       * page: the earliest visible photo per activity, and how many there are.
-       * One query for the page, not one per post.
-       */
-      /*
-       * Coerced and filtered before they reach `db.unsafe` below, which is the
-       * only thing making this safe: nothing but a positive integer survives.
-       *
-       * `db.unsafe` rather than a plain interpolation, because `db.sql` binds
-       * what it interpolates. `IN (${ids.join(',')})` becomes `IN (?)` with
-       * the string "1,2,3", which equals no id at all — so a feed of one
-       * activity showed its photo and a feed of two showed none, silently and
-       * without an error.
-       */
-      const photoIds = ownedRows
-        .map((a: any) => Number(a.id))
-        .filter((id: number) => Number.isInteger(id) && id > 0)
-      const photoRows = photoIds.length
-        ? await db.sql`
-            SELECT activity_id, uuid, user_id, width, height, position, created_at,
-                   ROW_NUMBER() OVER (PARTITION BY activity_id ORDER BY position ASC, id ASC) AS rank,
-                   COUNT(*) OVER (PARTITION BY activity_id) AS total
-            FROM activity_photos
-            WHERE status = 'visible' AND activity_id IN (${db.unsafe(photoIds.join(','))})
-          `.execute().catch(() => []) as any[]
-        : []
       const firstPhoto = new Map<number, any>()
       for (const row of photoRows ?? []) {
         if (Number(row.rank) === 1)
@@ -248,8 +265,7 @@ export default new Action({
         }
       })
 
-      const { items, meta } = paginate(activities, page)
-      return response.json({ success: true, activities: items, meta })
+      return response.json({ success: true, activities, meta })
     }
     catch (error) {
       console.error('[activities] index failed:', error)

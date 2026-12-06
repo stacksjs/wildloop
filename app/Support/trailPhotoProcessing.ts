@@ -114,13 +114,20 @@ async function processOne(bytes: Uint8Array): Promise<ProcessedPhoto> {
   }
 
   const displaySize = fitWithin(image.width, image.height, PHOTO_LIMITS.displayEdge)
+  const thumbSize = fitWithin(image.width, image.height, PHOTO_LIMITS.thumbEdge)
   const displayImage = displaySize.width === image.width && displaySize.height === image.height
     ? image
     : resize(image, displaySize as any)
+  // Release the full-resolution RGBA buffer (up to 200 MB for a 50MP upload)
+  // before encoding display and deriving the thumbnail from the 2048px display
+  // image, preserving exact thumb dimensions computed from the original aspect.
+  image = undefined
   const display = await encode(displayImage, 'jpeg', { quality: PHOTO_LIMITS.displayQuality } as any)
 
-  const thumbSize = fitWithin(image.width, image.height, PHOTO_LIMITS.thumbEdge)
-  const thumb = await encode(resize(image, thumbSize as any), 'jpeg', { quality: PHOTO_LIMITS.thumbQuality } as any)
+  const thumbImage = thumbSize.width === displayImage.width && thumbSize.height === displayImage.height
+    ? displayImage
+    : resize(displayImage, thumbSize as any)
+  const thumb = await encode(thumbImage, 'jpeg', { quality: PHOTO_LIMITS.thumbQuality } as any)
 
   return { display, thumb, width: displaySize.width, height: displaySize.height }
 }
