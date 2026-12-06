@@ -52,7 +52,22 @@ if (state === 'auto') {
   state = said === 'DONE' || said === 'FAILED' ? said : alive ? 'RUNNING' : 'FAILED'
 }
 
-const lines = stripAnsi(await read(`${DIR}/build.log`)).split('\n').map(line => line.trimEnd()).filter(Boolean)
+const LOG_TAIL_BYTES = 64 * 1024
+
+async function readTail(path: string, maxBytes: number): Promise<string> {
+  try {
+    const file = Bun.file(path)
+    const size = file.size
+    if (size <= maxBytes)
+      return await file.text()
+    return await file.slice(size - maxBytes, size).text()
+  }
+  catch {
+    return ''
+  }
+}
+
+const lines = stripAnsi(await readTail(`${DIR}/build.log`, LOG_TAIL_BYTES)).split('\n').map(line => line.trimEnd()).filter(Boolean)
 const tail = lines.slice(-60)
 
 const status = {

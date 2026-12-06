@@ -11,6 +11,7 @@
  * Usage: bun publish.ts /root/tiles/planet.pmtiles
  * Env:   R2_ENDPOINT R2_ACCESS_KEY_ID R2_SECRET_ACCESS_KEY R2_BUCKET TILES_PUBLIC_URL VERSION
  */
+import { totalmem } from 'node:os'
 import { S3Client } from 'bun'
 import { Pbf, VectorTile } from 'ts-maps'
 import { PMTiles } from 'ts-maps/pmtiles'
@@ -65,10 +66,13 @@ const s3 = new S3Client({
   bucket: env('R2_BUCKET'),
 })
 
-// Streamed in 128 MB parts, eight in flight: a 90 GB file is ~700 parts, well
-// under the 10,000-part ceiling, and never held in memory.
+// Scale multipart upload buffers with host RAM: 1 GiB (128 MiB × 8) on large
+// builders, 256 MiB (64 MiB × 4) on <= 16 GiB boxes so an 8 GiB server never OOMs.
+const totalGiB = totalmem() / (1024 ** 3)
+const partSize = totalGiB > 16 ? 128 * 1024 * 1024 : 64 * 1024 * 1024
+const queueSize = totalGiB > 16 ? 8 : 4
 const started = Date.now()
-const writer = s3.file(key).writer({ partSize: 128 * 1024 * 1024, queueSize: 8, retry: 3, type: 'application/vnd.pmtiles' })
+const writer = s3.file(key).writer({ partSize, queueSize, retry: 3, type: 'application/vnd.pmtiles' })
 let sent = 0
 let lastReport = 0
 for await (const chunk of file.stream()) {

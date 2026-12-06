@@ -66,9 +66,11 @@ else
   device=''
 fi
 if [ -n "$device" ]; then
-  mkfs.ext4 -q -F -E nodiscard "$device"
+  # Ephemeral scratch NVMe: drop the 5% root-reserved blocks (~190 GB on 3.8 TB)
+  # and disable write barriers for faster mmap/temp I/O.
+  mkfs.ext4 -q -F -m 0 -E nodiscard "$device"
   mkdir -p /mnt/work
-  mount -o noatime "$device" /mnt/work
+  mount -o noatime,nodiratime,barrier=0,commit=60 "$device" /mnt/work
   WORKDIR=/mnt/work/tiles
 else
   WORKDIR=/root/tiles/work
@@ -129,36 +131,37 @@ if [ ! -f "$WORKDIR/planetiler.jar" ]; then
   curl -fsSL -o "$WORKDIR/planetiler.jar" "https://github.com/onthegomap/planetiler/releases/download/v${PLANETILER_VERSION}/planetiler.jar"
 fi
 
-# Planetiler's planet recipes, by memory. With 128 GB the node map is a plain
-# array, three quarters of RAM is heap and the rest is page cache for the
-# mmap'd feature storage: two to three hours on 32 cores. With 32 GB the node
-# map goes sparse and to disk as well, and half of RAM is heap: the same
-# archive, several times slower. Either way the downloads (planet.osm.pbf and
-# the ocean, Natural Earth and lake side sources) are chunked in parallel.
+# Planetiler's planet recipes, by memory. Keep the JVM heap modest (28-32 GB on
+# large builders, 3/8 of RAM on smaller machines) and pass `--nodemap-storage=mmap`
+# explicitly so the ~100 GB node map lives in the OS page cache instead of
+# off-heap RAM (which otherwise starves the page cache or OOMs 128 GB boxes).
 #
-# No --fetch-wikidata: it asks Wikidata's public query service for every
-# place's name in other languages, which is rate-limited and takes over an
-# hour on any machine, and the map's labels only ever use OpenStreetMap's own
-# `name`.
+# No --fetch-wikidata and `--languages=en`: the map's labels only ever read
+# OpenStreetMap's `name` / English fallback, so dropping dozens of unused
+# `name:*` tags shrinks the planet archive and every tile payload by ~10-20%.
 memory=$(awk '/MemTotal/ { print int($2 / 1024 / 1024) }' /proc/meminfo)
 if [ "$memory" -ge 200 ]; then
-  # The node map (~100 GB) lives in the page cache, not the heap.
-  heap=110
-  storage=(--nodemap-type=array --storage=mmap)
+  heap=32
+  storage=(--nodemap-type=array --nodemap-storage=mmap --storage=mmap)
+  download_flags=(--download-threads=16 --download-chunk-size-mb=1000)
 elif [ "$memory" -ge 100 ]; then
-  heap=$(( memory * 3 / 4 ))
-  storage=(--nodemap-type=array --storage=mmap)
-else
-  heap=$(( memory / 2 ))
+  heap=28
   storage=(--nodemap-type=sparsearray --nodemap-storage=mmap --storage=mmap)
+  download_flags=(--download-threads=12 --download-chunk-size-mb=500)
+else
+  heap=$(( memory * 3 / 8 ))
+  [ "$heap" -lt 2 ] && heap=2
+  storage=(--nodemap-type=sparsearray --nodemap-storage=mmap --storage=mmap)
+  download_flags=(--download-threads=4 --download-chunk-size-mb=100)
 fi
 osm=()
 [ -n "${OSM_URL:-}" ] && osm=(--osm_url="$OSM_URL")
 step "planetiler planet build (${memory}g RAM, heap ${heap}g, ${storage[*]}, work in ${WORKDIR})"
 cd "$WORKDIR"
-java -Xmx"${heap}g" -Djava.io.tmpdir="$WORKDIR/tmp" -jar planetiler.jar \
+java -Xmx"${heap}g" -XX:+ExitOnOutOfMemoryError -Djava.io.tmpdir="$WORKDIR/tmp" -jar planetiler.jar \
   --area=planet --bounds=world \
-  --download --download-threads=16 --download-chunk-size-mb=1000 \
+  --languages=en \
+  --download "${download_flags[@]}" \
   "${osm[@]}" \
   "${storage[@]}" \
   --tmpdir="$WORKDIR/tmp" \
