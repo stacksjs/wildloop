@@ -17,7 +17,7 @@
 
 import { withEdgeCache } from '../../Support/edgeCache'
 
-const CACHE_TTL_MS = 60_000
+const CACHE_TTL_MS = 300_000
 
 interface CoverageStats {
   total: number
@@ -32,11 +32,71 @@ interface CoverageStats {
 }
 
 let cache: { at: number, value: CoverageStats } | null = null
+let inFlight: Promise<CoverageStats> | null = null
 
 /** Three places is about 100 m — plenty for ordering regions by distance. */
 function roundCoordinate(value: unknown): number | null {
   const number = Number(value)
   return value === null || value === undefined || !Number.isFinite(number) ? null : Math.round(number * 1000) / 1000
+}
+
+async function computeCoverageStats(): Promise<CoverageStats> {
+  // Grouped by country as well as region: region codes are only unique
+  // within a country, so `BE` alone is both Berlin and canton Bern.
+  const [stateRows, countryRows, sourceRows] = await Promise.all([
+    db.sql`
+      SELECT state AS code, state_name AS name, country, COUNT(*) AS count,
+        AVG(latitude) AS lat, AVG(longitude) AS lng
+      FROM trails
+      WHERE state IS NOT NULL AND state != ''
+        AND id NOT IN (SELECT trail_id FROM trail_parts)
+      GROUP BY country, state, state_name
+      ORDER BY count DESC
+    `.execute() as Promise<Array<{ code: string, name: string, country: string, count: number, lat: number | null, lng: number | null }>>,
+    db.sql`
+      SELECT country AS code, COUNT(*) AS count
+      FROM trails
+      WHERE country IS NOT NULL AND country != ''
+        AND id NOT IN (SELECT trail_id FROM trail_parts)
+      GROUP BY country
+      ORDER BY count DESC
+    `.execute() as Promise<Array<{ code: string, count: number }>>,
+    db.sql`
+      SELECT source, COUNT(*) AS count
+      FROM trails
+      WHERE id NOT IN (SELECT trail_id FROM trail_parts)
+      GROUP BY source
+      ORDER BY count DESC
+    `.execute() as Promise<Array<{ source: string, count: number }>>,
+  ])
+
+  const states = (stateRows ?? []).map(row => ({
+    code: row.code,
+    name: row.name || row.code,
+    country: row.country || 'US',
+    count: Number(row.count),
+    lat: roundCoordinate(row.lat),
+    lng: roundCoordinate(row.lng),
+  }))
+
+  const value: CoverageStats = {
+    total: states.reduce((sum, row) => sum + row.count, 0),
+    countries: (countryRows ?? []).map(row => ({ code: row.code, count: Number(row.count) })),
+    states,
+    sources: (sourceRows ?? []).map(row => ({ source: row.source, count: Number(row.count) })),
+  }
+
+  cache = { at: Date.now(), value }
+  return value
+}
+
+function refreshStats(): Promise<CoverageStats> {
+  if (!inFlight) {
+    inFlight = computeCoverageStats().finally(() => {
+      inFlight = null
+    })
+  }
+  return inFlight
 }
 
 export default new Action({
@@ -46,56 +106,16 @@ export default new Action({
 
   async handle(request) {
     try {
-      if (cache && Date.now() - cache.at < CACHE_TTL_MS)
+      if (cache) {
+        // Fresh hit or stale-while-revalidate: serve immediately and coalesce
+        // at most one background refresh so concurrent requests never stampede
+        // three full-table GROUP BY scans.
+        if (Date.now() - cache.at >= CACHE_TTL_MS)
+          refreshStats().catch(() => {})
         return withEdgeCache(request, response.json({ success: true, ...cache.value }), 'reference')
-
-      // Grouped by country as well as region: region codes are only unique
-      // within a country, so `BE` alone is both Berlin and canton Bern.
-      const stateRows = await db.sql`
-        SELECT state AS code, state_name AS name, country, COUNT(*) AS count,
-          AVG(latitude) AS lat, AVG(longitude) AS lng
-        FROM trails
-        WHERE state IS NOT NULL AND state != ''
-          AND id NOT IN (SELECT trail_id FROM trail_parts)
-        GROUP BY country, state, state_name
-        ORDER BY count DESC
-      `.execute() as Array<{ code: string, name: string, country: string, count: number, lat: number | null, lng: number | null }>
-
-      const countryRows = await db.sql`
-        SELECT country AS code, COUNT(*) AS count
-        FROM trails
-        WHERE country IS NOT NULL AND country != ''
-          AND id NOT IN (SELECT trail_id FROM trail_parts)
-        GROUP BY country
-        ORDER BY count DESC
-      `.execute() as Array<{ code: string, count: number }>
-
-      const sourceRows = await db.sql`
-        SELECT source, COUNT(*) AS count
-        FROM trails
-        WHERE id NOT IN (SELECT trail_id FROM trail_parts)
-        GROUP BY source
-        ORDER BY count DESC
-      `.execute() as Array<{ source: string, count: number }>
-
-      const states = (stateRows ?? []).map(row => ({
-        code: row.code,
-        name: row.name || row.code,
-        country: row.country || 'US',
-        count: Number(row.count),
-        lat: roundCoordinate(row.lat),
-        lng: roundCoordinate(row.lng),
-      }))
-
-      const value: CoverageStats = {
-        total: states.reduce((sum, row) => sum + row.count, 0),
-        countries: (countryRows ?? []).map(row => ({ code: row.code, count: Number(row.count) })),
-        states,
-        sources: (sourceRows ?? []).map(row => ({ source: row.source, count: Number(row.count) })),
       }
 
-      cache = { at: Date.now(), value }
-
+      const value = await refreshStats()
       return withEdgeCache(request, response.json({ success: true, ...value }), 'reference')
     }
     catch (error) {

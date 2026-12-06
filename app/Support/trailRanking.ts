@@ -457,13 +457,18 @@ export function tasteFit(trail: RankableTrail, taste: TasteProfile | null): numb
  * Road (Backbone Trail)" is the fire road. Punctuation and case are noise
  * from the source.
  */
+const NON_ASCII = /[^\x00-\x7F]/
+
 export function sameTrailKey(name: string | null | undefined): string {
-  return String(name ?? '')
-    .normalize('NFKD')
-    .replace(/\p{M}+/gu, '')
-    .toLowerCase()
+  const raw = String(name ?? '')
+  if (!raw)
+    return ''
+  const base = NON_ASCII.test(raw)
+    ? raw.normalize('NFKD').replace(/\p{M}+/gu, '').toLowerCase()
+    : raw.toLowerCase()
+  return base
     .replace(/\([^)]*\)/g, ' ')
-    .replace(/[^\p{L}\p{N}]+/gu, ' ')
+    .replace(NON_ASCII.test(base) ? /[^\p{L}\p{N}]+/gu : /[^a-z0-9]+/g, ' ')
     // "Sam Merrill Trail" and "Sam Merrill" are one trail named twice.
     .replace(/\b(?:trail|tr)\b/g, ' ')
     .replace(/\s+/g, ' ')
@@ -522,18 +527,38 @@ export function rankTrails<T extends RankableTrail>(
   /** What was typed into search, if anything: a closer name match ranks higher. */
   query: string | null = null,
 ): RankedTrail<T>[] {
-  const candidates: (RankedTrail<T> & { appeal: number })[] = []
+  const candidates: (RankedTrail<T> & { appeal: number, key: string, lat: number, lng: number })[] = []
+  const cosOriginLat = Math.cos((origin.lat * Math.PI) / 180)
+  const lngScale = MILES_PER_DEGREE * cosOriginLat
+  const proxScale = Math.min(180, Math.max(6, radiusMiles * 0.6))
+  const asked = query ? sameTrailKey(query) : ''
+  const askedPrefix = asked ? `${asked} ` : ''
+  const askedPhrase = asked ? ` ${asked} ` : ''
 
-  for (const trail of trails) {
+  for (let i = 0; i < trails.length; i++) {
+    const trail = trails[i]!
     const lat = Number(trail.latitude)
     const lng = Number(trail.longitude)
     if (!Number.isFinite(lat) || !Number.isFinite(lng))
       continue
 
-    const milesAway = milesBetween(origin, lat, lng)
+    const dLat = (lat - origin.lat) * MILES_PER_DEGREE
+    const dLng = (lng - origin.lng) * lngScale
+    const milesAway = Math.sqrt(dLat * dLat + dLng * dLng)
     const usage = activity.get(Number(trail.id))
-    const appeal = trailAppeal(trail, usage) * nameMatch(trail.name, query)
-    const near = proximityWeight(milesAway, radiusMiles)
+    const key = sameTrailKey(trail.name)
+    let matchBoost = 1
+    if (asked) {
+      if (key === asked)
+        matchBoost = 2
+      else if (key.startsWith(askedPrefix))
+        matchBoost = 1.5
+      else if (` ${key} `.includes(askedPhrase))
+        matchBoost = 1.25
+    }
+    const appeal = trailAppeal(trail, usage) * matchBoost
+    const ratio = milesAway / proxScale
+    const near = 1 / (1 + ratio * ratio)
 
     let score: number
     switch (mode) {
@@ -556,7 +581,7 @@ export function rankTrails<T extends RankableTrail>(
         score = appeal * near
     }
 
-    candidates.push({ trail, milesAway, score, appeal })
+    candidates.push({ trail, milesAway, score, appeal, key, lat, lng })
   }
 
   const byId = (a: RankedTrail<T>, b: RankedTrail<T>) => Number(a.trail.id) - Number(b.trail.id)
@@ -571,18 +596,27 @@ export function rankTrails<T extends RankableTrail>(
   const kept: RankedTrail<T>[] = []
   const seen = new Map<string, Origin[]>()
 
-  for (const { trail, milesAway, score } of candidates) {
-    const key = sameTrailKey(trail.name)
-    const here = { lat: Number(trail.latitude), lng: Number(trail.longitude) }
+  for (let i = 0; i < candidates.length; i++) {
+    const c = candidates[i]!
+    const { trail, milesAway, score, key, lat, lng } = c
 
     if (key) {
       const starts = seen.get(key)
-      if (starts?.some(start => milesBetween(start, here.lat, here.lng) <= SAME_TRAIL_MILES))
-        continue
-      if (starts)
-        starts.push(here)
-      else
-        seen.set(key, [here])
+      if (starts) {
+        let duplicate = false
+        for (let j = 0; j < starts.length; j++) {
+          if (milesBetween(starts[j]!, lat, lng) <= SAME_TRAIL_MILES) {
+            duplicate = true
+            break
+          }
+        }
+        if (duplicate)
+          continue
+        starts.push({ lat, lng })
+      }
+      else {
+        seen.set(key, [{ lat, lng }])
+      }
     }
 
     kept.push({ trail, milesAway, score })

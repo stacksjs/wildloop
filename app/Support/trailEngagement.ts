@@ -24,14 +24,14 @@ import { firstViewDay, RANKED_VIEW_DAYS } from './trailViews'
 export async function trailEngagement(trailIds: number[]): Promise<Map<number, TrailActivity>> {
   const result = new Map<number, TrailActivity>()
 
-  // Coerced and filtered before they reach `db.unsafe`, which is the only
-  // thing making it safe: nothing but a positive integer survives. `db.sql`
-  // would bind the joined list as ONE string and match nothing (0271ea7f).
   const ids = [...new Set(trailIds.map(Number).filter(id => Number.isInteger(id) && id > 0))]
   if (ids.length === 0)
     return result
 
-  const list = db.unsafe(ids.join(','))
+  // Pass the id list as a single bound JSON array via `json_each` so SQLite
+  // reuses 4 static prepared statements instead of compiling 4 huge unique
+  // `IN (1,2,...,4000)` SQL strings on every near-me request.
+  const idsJson = JSON.stringify(ids)
 
   const entry = (id: number): TrailActivity => {
     let value = result.get(id)
@@ -50,25 +50,25 @@ export async function trailEngagement(trailIds: number[]): Promise<Map<number, T
     db.sql`
       SELECT trail_id, COUNT(DISTINCT user_id) AS n
       FROM saved_trails
-      WHERE trail_id IN (${list}) AND (is_saved = 1 OR has_visited = 1)
+      WHERE trail_id IN (SELECT value FROM json_each(${idsJson})) AND (is_saved = 1 OR has_visited = 1)
       GROUP BY trail_id
     `.execute().catch(() => []),
     db.sql`
       SELECT trail_id, COUNT(DISTINCT user_id) AS n
       FROM activities
-      WHERE trail_id IN (${list})
+      WHERE trail_id IN (SELECT value FROM json_each(${idsJson}))
       GROUP BY trail_id
     `.execute().catch(() => []),
     db.sql`
       SELECT trail_id, COUNT(DISTINCT user_id) AS n
       FROM trail_photos
-      WHERE trail_id IN (${list}) AND status = 'visible'
+      WHERE trail_id IN (SELECT value FROM json_each(${idsJson})) AND status = 'visible'
       GROUP BY trail_id
     `.execute().catch(() => []),
     db.sql`
       SELECT trail_id, SUM(views) AS n, COUNT(*) AS days
       FROM trail_view_days
-      WHERE trail_id IN (${list}) AND day >= ${since}
+      WHERE trail_id IN (SELECT value FROM json_each(${idsJson})) AND day >= ${since}
       GROUP BY trail_id
     `.execute().catch(() => []),
   ]) as Array<Array<{ trail_id: number, n: number, days?: number }>>

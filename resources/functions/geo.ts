@@ -194,51 +194,72 @@ export function simplifyTrack(
   coordinates: Coordinate[],
   tolerance: number = 0.00005,
 ): Coordinate[] {
-  if (coordinates.length <= 2)
+  const n = coordinates.length
+  if (n <= 2)
     return coordinates
 
-  // Find point with max distance from line
-  let maxDistance = 0
-  let maxIndex = 0
+  // Iterative stack-based Douglas-Peucker with a 1-byte/point bitmask:
+  // avoids O(N log N) slice allocations and prevents stack overflow on long GPX tracks.
+  const keep = new Uint8Array(n)
+  keep[0] = 1
+  keep[n - 1] = 1
 
-  const start = coordinates[0]
-  const end = coordinates[coordinates.length - 1]
+  const stackStart: number[] = [0]
+  const stackEnd: number[] = [n - 1]
 
-  for (let i = 1; i < coordinates.length - 1; i++) {
-    const distance = perpendicularDistance(coordinates[i], start, end)
-    if (distance > maxDistance) {
-      maxDistance = distance
-      maxIndex = i
+  while (stackStart.length > 0) {
+    const startIdx = stackStart.pop()!
+    const endIdx = stackEnd.pop()!
+    if (endIdx - startIdx <= 1)
+      continue
+
+    const start = coordinates[startIdx]!
+    const end = coordinates[endIdx]!
+    const dx = end.lng - start.lng
+    const dy = end.lat - start.lat
+    const norm = Math.sqrt(dx * dx + dy * dy)
+    const crossConst = end.lng * start.lat - end.lat * start.lng
+
+    let maxDistance = 0
+    let maxIndex = startIdx
+
+    if (norm === 0) {
+      for (let i = startIdx + 1; i < endIdx; i++) {
+        const pt = coordinates[i]!
+        const dLat = pt.lat - start.lat
+        const dLng = pt.lng - start.lng
+        const dist = Math.sqrt(dLat * dLat + dLng * dLng)
+        if (dist > maxDistance) {
+          maxDistance = dist
+          maxIndex = i
+        }
+      }
+    }
+    else {
+      const invNorm = 1 / norm
+      for (let i = startIdx + 1; i < endIdx; i++) {
+        const pt = coordinates[i]!
+        const dist = Math.abs(dy * pt.lng - dx * pt.lat + crossConst) * invNorm
+        if (dist > maxDistance) {
+          maxDistance = dist
+          maxIndex = i
+        }
+      }
+    }
+
+    if (maxDistance > tolerance) {
+      keep[maxIndex] = 1
+      stackStart.push(maxIndex, startIdx)
+      stackEnd.push(endIdx, maxIndex)
     }
   }
 
-  if (maxDistance > tolerance) {
-    const left = simplifyTrack(coordinates.slice(0, maxIndex + 1), tolerance)
-    const right = simplifyTrack(coordinates.slice(maxIndex), tolerance)
-    return [...left.slice(0, -1), ...right]
+  const out: Coordinate[] = []
+  for (let i = 0; i < n; i++) {
+    if (keep[i])
+      out.push(coordinates[i]!)
   }
-
-  return [start, end]
-}
-
-/**
- * Calculate perpendicular distance from a point to a line
- */
-function perpendicularDistance(
-  point: Coordinate,
-  lineStart: Coordinate,
-  lineEnd: Coordinate,
-): number {
-  const dx = lineEnd.lng - lineStart.lng
-  const dy = lineEnd.lat - lineStart.lat
-  const norm = Math.sqrt(dx * dx + dy * dy)
-
-  if (norm === 0)
-    return Math.sqrt((point.lat - lineStart.lat) ** 2 + (point.lng - lineStart.lng) ** 2)
-
-  return Math.abs(
-    dy * point.lng - dx * point.lat + lineEnd.lng * lineStart.lat - lineEnd.lat * lineStart.lng,
-  ) / norm
+  return out
 }
 
 /**
@@ -288,20 +309,28 @@ export function distanceToRingMeters(point: Coordinate, ring: Coordinate[]): num
 
   const metersPerDegreeLat = 111132.92
   const metersPerDegreeLng = 111132.92 * Math.cos(toRad(point.lat))
-  const project = (c: Coordinate) => ({ x: (c.lng - point.lng) * metersPerDegreeLng, y: (c.lat - point.lat) * metersPerDegreeLat })
+  const pLat = point.lat
+  const pLng = point.lng
 
-  let nearest = Number.POSITIVE_INFINITY
-  for (let i = 0; i < ring.length; i++) {
-    const a = project(ring[i])
-    const b = project(ring[(i + 1) % ring.length])
-    const dx = b.x - a.x
-    const dy = b.y - a.y
+  let nearestSq = Number.POSITIVE_INFINITY
+  const len = ring.length
+  for (let i = 0; i < len; i++) {
+    const ca = ring[i]!
+    const cb = ring[i + 1 < len ? i + 1 : 0]!
+    const ax = (ca.lng - pLng) * metersPerDegreeLng
+    const ay = (ca.lat - pLat) * metersPerDegreeLat
+    const dx = (cb.lng - pLng) * metersPerDegreeLng - ax
+    const dy = (cb.lat - pLat) * metersPerDegreeLat - ay
     const lengthSquared = dx * dx + dy * dy
     // The origin is the point itself; clamp its projection onto the edge.
-    const t = lengthSquared === 0 ? 0 : Math.max(0, Math.min(1, -(a.x * dx + a.y * dy) / lengthSquared))
-    nearest = Math.min(nearest, Math.hypot(a.x + t * dx, a.y + t * dy))
+    const t = lengthSquared === 0 ? 0 : Math.max(0, Math.min(1, -(ax * dx + ay * dy) / lengthSquared))
+    const rx = ax + t * dx
+    const ry = ay + t * dy
+    const dSq = rx * rx + ry * ry
+    if (dSq < nearestSq)
+      nearestSq = dSq
   }
-  return nearest
+  return Math.sqrt(nearestSq)
 }
 
 /**
@@ -348,17 +377,21 @@ export function lineIntersectsPolygon(
  * Check if a route (array of coordinates) passes through a polygon
  */
 export function routeIntersectsPolygon(route: Coordinate[], polygon: Coordinate[]): boolean {
-  // Check if any point of the route is inside the polygon
-  for (const point of route) {
-    if (pointInPolygon(point, polygon)) {
+  // Check if any point of the route is inside the polygon.
+  for (let i = 0; i < route.length; i++) {
+    if (pointInPolygon(route[i]!, polygon))
       return true
-    }
   }
 
-  // Check if any segment of the route intersects the polygon
+  // All route endpoints are outside; check segment-to-edge crossings directly
+  // without re-running `pointInPolygon` on every endpoint twice.
+  const polyLast = polygon.length - 1
   for (let i = 0; i < route.length - 1; i++) {
-    if (lineIntersectsPolygon(route[i], route[i + 1], polygon)) {
-      return true
+    const start = route[i]!
+    const end = route[i + 1]!
+    for (let j = 0; j < polyLast; j++) {
+      if (linesIntersect(start, end, polygon[j]!, polygon[j + 1]!))
+        return true
     }
   }
 
@@ -370,10 +403,18 @@ export function routeIntersectsPolygon(route: Coordinate[], polygon: Coordinate[
  * @returns String format: "minLat,minLng,maxLat,maxLng"
  */
 export function getBoundingBox(coordinates: Coordinate[]): string {
-  const lats = coordinates.map(c => c.lat)
-  const lngs = coordinates.map(c => c.lng)
-
-  return `${Math.min(...lats)},${Math.min(...lngs)},${Math.max(...lats)},${Math.max(...lngs)}`
+  let minLat = Number.POSITIVE_INFINITY
+  let minLng = Number.POSITIVE_INFINITY
+  let maxLat = Number.NEGATIVE_INFINITY
+  let maxLng = Number.NEGATIVE_INFINITY
+  for (let i = 0; i < coordinates.length; i++) {
+    const c = coordinates[i]!
+    if (c.lat < minLat) minLat = c.lat
+    if (c.lat > maxLat) maxLat = c.lat
+    if (c.lng < minLng) minLng = c.lng
+    if (c.lng > maxLng) maxLng = c.lng
+  }
+  return `${minLat},${minLng},${maxLat},${maxLng}`
 }
 
 /**
