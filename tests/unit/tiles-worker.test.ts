@@ -241,4 +241,12 @@ describe('tiles.mapshq.org', () => {
   it('shares one cache-key origin across both hosts', () => {
     expect(tileWorkerOptions.cacheOrigin).toBe('https://tiles.wildloop.org')
   })
+
+  it('coalesces concurrent cold KV lookups for the same key into one read', async () => {
+    const responses = await Promise.all(
+      Array.from({ length: 16 }, () => call(tilesWorker, tile, { headers: { 'X-MapsHQ-Key': KEY } })),
+    )
+    expect(responses.every(r => r.status === 200)).toBe(true)
+    expect(keys.reads).toHaveLength(1)
+  })
 })

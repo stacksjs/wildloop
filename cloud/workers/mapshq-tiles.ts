@@ -65,20 +65,43 @@ export interface KeyContext {
 }
 
 const MEMORY_MS = 60_000
-const memory = new Map<string, { status: KeyStatus | null, until: number }>()
+const NEGATIVE_MEMORY_MS = 5_000
+const MAX_VALID_KEYS = 2_048
+const MAX_NEGATIVE_KEYS = 256
+
+const validMemory = new Map<string, { status: KeyStatus, until: number }>()
+const negativeMemory = new Map<string, number>()
+const inFlightKeys = new Map<string, Promise<KeyStatus | null>>()
+
+const TEXT_ENCODER = new TextEncoder()
+const HEX: string[] = Array.from({ length: 256 }, (_, i) => i.toString(16).padStart(2, '0'))
+const MAPSHQ_HTTPS_PREFIX = `https://${MAPSHQ_TILES_HOST}/`
+const MAPSHQ_HTTP_PREFIX = `http://${MAPSHQ_TILES_HOST}/`
 
 /** Forget remembered key statuses (tests). */
 export function forgetKeys(): void {
-  memory.clear()
+  validMemory.clear()
+  negativeMemory.clear()
+  inFlightKeys.clear()
 }
 
 export function isMapsHQHost(request: Request): boolean {
-  return new URL(request.url).hostname.toLowerCase() === MAPSHQ_TILES_HOST
+  const url = request.url
+  if (url.startsWith(MAPSHQ_HTTPS_PREFIX) || url.startsWith(MAPSHQ_HTTP_PREFIX))
+    return true
+  // Fast reject for the common non-MapsHQ host (`https://tiles.wildloop.org/...`)
+  // without allocating a URL parser unless the hostname could possibly match.
+  if (!url.includes(MAPSHQ_TILES_HOST))
+    return false
+  return new URL(url).hostname.toLowerCase() === MAPSHQ_TILES_HOST
 }
 
 export async function sha256Hex(text: string): Promise<string> {
-  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text))
-  return [...new Uint8Array(digest)].map(b => b.toString(16).padStart(2, '0')).join('')
+  const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', TEXT_ENCODER.encode(text)))
+  let hex = ''
+  for (let i = 0; i < digest.length; i++)
+    hex += HEX[digest[i]!]!
+  return hex
 }
 
 const TITLES: Record<string, string> = {
@@ -99,14 +122,51 @@ export function problem(status: number, code: string, detail?: string): Response
   })
 }
 
+function setBounded<V>(map: Map<string, V>, key: string, value: V, limit: number): void {
+  if (map.has(key))
+    map.delete(key)
+  else if (map.size >= limit)
+    map.delete(map.keys().next().value!)
+  map.set(key, value)
+}
+
 async function keyStatus(store: KeyStore, keyHash: string, now: number): Promise<KeyStatus | null> {
-  const known = memory.get(keyHash)
-  if (known && known.until > now)
-    return known.status
-  const found = await store.get(keyHash, 'json') as KeyStatus | null
-  const status = found && typeof found.active === 'boolean' ? found : null
-  memory.set(keyHash, { status, until: now + MEMORY_MS })
-  return status
+  const known = validMemory.get(keyHash)
+  if (known) {
+    if (known.until > now) {
+      validMemory.delete(keyHash)
+      validMemory.set(keyHash, known)
+      return known.status
+    }
+    validMemory.delete(keyHash)
+  }
+
+  const negUntil = negativeMemory.get(keyHash)
+  if (negUntil !== undefined) {
+    if (negUntil > now)
+      return null
+    negativeMemory.delete(keyHash)
+  }
+
+  // Coalesce concurrent cold lookups for the same key (e.g. 20-40 tiles firing
+  // in parallel when a map opens) into a single KV read.
+  let pending = inFlightKeys.get(keyHash)
+  if (!pending) {
+    pending = (async () => {
+      const found = await store.get(keyHash, 'json') as KeyStatus | null
+      const status = found && typeof found.active === 'boolean' ? found : null
+      if (status)
+        setBounded(validMemory, keyHash, { status, until: now + MEMORY_MS }, MAX_VALID_KEYS)
+      else
+        setBounded(negativeMemory, keyHash, now + NEGATIVE_MEMORY_MS, MAX_NEGATIVE_KEYS)
+      return status
+    })().finally(() => {
+      if (inFlightKeys.get(keyHash) === pending)
+        inFlightKeys.delete(keyHash)
+    })
+    inFlightKeys.set(keyHash, pending)
+  }
+  return pending
 }
 
 /** The request's origin as a browser states it, from `Origin` or else `Referer`. */
@@ -127,8 +187,9 @@ function requestOrigin(request: Request): string | null {
 export async function authorizeMapsHQ(request: Request, env: TileWorkerEnv, now: number = Date.now()): Promise<AuthorizeResult> {
   if (!isMapsHQHost(request))
     return undefined
-  const fromUrl = new URL(request.url).searchParams.get('key')
-  const key = request.headers.get(MAPSHQ_KEY_HEADER) ?? fromUrl
+  const headerKey = request.headers.get(MAPSHQ_KEY_HEADER)
+  const fromUrl = headerKey === null && request.url.includes('?') ? new URL(request.url).searchParams.get('key') : null
+  const key = headerKey ?? fromUrl
   if (!key)
     return problem(401, 'missing_key', `Send a publishable key in the ${MAPSHQ_KEY_HEADER} header or as ?key=`)
   if (key.startsWith('mapshq_sk_'))
