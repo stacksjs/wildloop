@@ -190,23 +190,26 @@ async function launch(smoke: boolean): Promise<string> {
   if (!smoke && inFlight.length > 0)
     throw new Error(`a build is already running (${inFlight.map(machine => machine.id).join(', ')}); the hourly check will finish it`)
 
-  // Before renting anything: the bucket deploy provisions must exist. A build
-  // that only finds out at upload time has already paid for hours of a machine.
-  const bucket = await new R2Provider({ apiToken, accountId }).getBucket(BUCKET)
+  // Before renting anything: verify bucket, resolve credentials, latest planet
+  // URL, and current Graviton AMI in parallel instead of serially.
+  const [bucket, credentials, planet, amiParam] = await Promise.all([
+    new R2Provider({ apiToken, accountId }).getBucket(BUCKET),
+    r2S3Credentials({ apiToken, accountId }),
+    smoke ? Promise.resolve('') : latestPlanet(),
+    new SSMClient(REGION).getParameter({ Name: AMI_PARAMETER }),
+  ])
   if (!bucket)
     throw new Error(`R2 bucket ${BUCKET} does not exist yet. Deploy Wildloop (it is declared in config/cloud.ts) and run this again.`)
-  const credentials = await r2S3Credentials({ apiToken, accountId })
   const bucketClient = new Bun.S3Client({ endpoint: r2Endpoint(accountId), region: 'auto', accessKeyId: credentials.accessKeyId, secretAccessKey: credentials.secretAccessKey, bucket: BUCKET })
   const record = (state: BuildStatus['state'], line: string): Promise<number> => bucketClient.file(`_builds/${version}/status.json`).write(
     JSON.stringify({ state, version, tsMaps, step: 'launch', line, tail: [line], updatedAt: new Date().toISOString() } satisfies BuildStatus),
     { type: 'application/json' },
   )
   let recorded = false
-  const planet = smoke ? '' : await latestPlanet()
   if (planet)
     console.log(`planet: ${planet}`)
 
-  const ami = (await new SSMClient(REGION).getParameter({ Name: AMI_PARAMETER }))?.Parameter?.Value
+  const ami = amiParam?.Parameter?.Value
   if (!ami)
     throw new Error(`could not resolve ${AMI_PARAMETER}`)
 

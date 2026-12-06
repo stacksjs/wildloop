@@ -72,6 +72,7 @@ const MAX_NEGATIVE_KEYS = 256
 const validMemory = new Map<string, { status: KeyStatus, until: number }>()
 const negativeMemory = new Map<string, number>()
 const inFlightKeys = new Map<string, Promise<KeyStatus | null>>()
+const keyHashCache = new Map<string, string>()
 
 const TEXT_ENCODER = new TextEncoder()
 const HEX: string[] = Array.from({ length: 256 }, (_, i) => i.toString(16).padStart(2, '0'))
@@ -83,6 +84,47 @@ export function forgetKeys(): void {
   validMemory.clear()
   negativeMemory.clear()
   inFlightKeys.clear()
+  keyHashCache.clear()
+}
+
+/** Extract `?key=` without allocating `new URL()` on every tile request. */
+function queryKey(url: string): string | null {
+  const q = url.indexOf('?')
+  if (q === -1)
+    return null
+  let pos = q + 1
+  const end = url.indexOf('#', pos)
+  const limit = end === -1 ? url.length : end
+  while (pos < limit) {
+    let amp = url.indexOf('&', pos)
+    if (amp === -1 || amp > limit)
+      amp = limit
+    if (url.startsWith('key=', pos)) {
+      const raw = url.slice(pos + 4, amp)
+      if (!raw.includes('%') && !raw.includes('+'))
+        return raw
+      try {
+        return decodeURIComponent(raw.replace(/\+/g, ' '))
+      }
+      catch {
+        return raw
+      }
+    }
+    pos = amp + 1
+  }
+  return null
+}
+
+async function cachedKeyHash(key: string): Promise<string> {
+  const cached = keyHashCache.get(key)
+  if (cached !== undefined) {
+    keyHashCache.delete(key)
+    keyHashCache.set(key, cached)
+    return cached
+  }
+  const hash = await sha256Hex(key)
+  setBounded(keyHashCache, key, hash, MAX_VALID_KEYS)
+  return hash
 }
 
 export function isMapsHQHost(request: Request): boolean {
@@ -188,7 +230,7 @@ export async function authorizeMapsHQ(request: Request, env: TileWorkerEnv, now:
   if (!isMapsHQHost(request))
     return undefined
   const headerKey = request.headers.get(MAPSHQ_KEY_HEADER)
-  const fromUrl = headerKey === null && request.url.includes('?') ? new URL(request.url).searchParams.get('key') : null
+  const fromUrl = headerKey === null ? queryKey(request.url) : null
   const key = headerKey ?? fromUrl
   if (!key)
     return problem(401, 'missing_key', `Send a publishable key in the ${MAPSHQ_KEY_HEADER} header or as ?key=`)
@@ -199,7 +241,7 @@ export async function authorizeMapsHQ(request: Request, env: TileWorkerEnv, now:
   const store = (env as MapsHQTilesEnv).MAPSHQ_KEYS
   if (!store)
     return problem(503, 'unavailable', 'Keys cannot be checked on this host yet')
-  const keyHash = await sha256Hex(key)
+  const keyHash = await cachedKeyHash(key)
   const status = await keyStatus(store, keyHash, now)
   if (!status?.active)
     return problem(401, 'invalid_key')
