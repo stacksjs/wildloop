@@ -64,7 +64,7 @@ export default {
     /**
      * Enable query logging to database
      */
-    enabled: envVars.DB_QUERY_LOGGING_ENABLED === 'true' || true,
+    enabled: envVars.DB_QUERY_LOGGING_ENABLED === 'true',
 
     /**
      * The threshold in milliseconds to mark a query as slow
@@ -96,22 +96,22 @@ export default {
       /**
        * Enable detailed query analysis
        */
-      enabled: envVars.DB_QUERY_LOGGING_ANALYSIS_ENABLED === 'true' || true,
+      enabled: envVars.DB_QUERY_LOGGING_ANALYSIS_ENABLED === 'true',
 
       /**
        * Analyze all queries, not just slow ones
        */
-      analyzeAll: envVars.DB_QUERY_LOGGING_ANALYZE_ALL === 'true' || false,
+      analyzeAll: envVars.DB_QUERY_LOGGING_ANALYZE_ALL === 'true',
 
       /**
        * Collect EXPLAIN plans for SELECT queries
        */
-      explainPlan: envVars.DB_QUERY_LOGGING_EXPLAIN_PLAN === 'true' || true,
+      explainPlan: envVars.DB_QUERY_LOGGING_EXPLAIN_PLAN === 'true',
 
       /**
        * Generate optimization suggestions
        */
-      suggestions: envVars.DB_QUERY_LOGGING_SUGGESTIONS === 'true' || true,
+      suggestions: envVars.DB_QUERY_LOGGING_SUGGESTIONS === 'true',
     },
   },
 } satisfies DatabaseConfig

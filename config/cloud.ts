@@ -363,7 +363,7 @@ export const tsCloud: TsCloudConfig = {
       root: '.',
       exclude: SOURCE_RELEASE_EXCLUDES,
       deploy: 'server',
-      start: 'bun storage/framework/runtime/production/ingest.js',
+      start: 'bun --smol storage/framework/runtime/production/ingest.js',
       port: 3051,
       /*
        * Memory, declared rather than left to defaults and hand-made drop-ins.

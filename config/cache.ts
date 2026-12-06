@@ -24,9 +24,9 @@ export default {
   ttl: 3600,
 
   /**
-   * Maximum number of keys (-1 = unlimited)
+   * Maximum number of keys (bounded to prevent unbounded memory growth)
    */
-  maxKeys: -1,
+  maxKeys: 5000,
 
   /**
    * Clone values on get/set (disable for better performance with immutable data)
@@ -38,7 +38,7 @@ export default {
      * Memory driver configuration
      */
     memory: {
-      maxKeys: -1,
+      maxKeys: 5000,
       checkPeriod: 600,
       deleteOnExpire: true,
     },
