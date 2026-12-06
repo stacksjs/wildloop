@@ -164,12 +164,16 @@ export function placeOfText(text: unknown): PlacePoint | null {
     return null
 
   const key = typed.toLowerCase()
-  if (remembered.has(key))
-    return remembered.get(key) ?? null
+  if (remembered.has(key)) {
+    const hit = remembered.get(key) ?? null
+    remembered.delete(key)
+    remembered.set(key, hit)
+    return hit
+  }
 
   const point = lookUp(typed)
   if (remembered.size >= REMEMBER_AT_MOST)
-    remembered.clear()
+    remembered.delete(remembered.keys().next().value!)
   remembered.set(key, point)
   return point
 }

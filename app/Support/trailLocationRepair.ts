@@ -1,8 +1,8 @@
 import type { LocationDecision, ManagedNeighbour, NearbyTown, TrailPlace } from './trailLocation'
 import process from 'node:process'
 import { db } from '@stacksjs/orm'
-import { ValhallaElevation } from 'ts-maps/services'
 import { openGazetteer } from './gazetteer'
+import { valhallaElevation } from './routing'
 import { betterLocation, crossesRidge, kmBetween, MANAGED_SEARCH_KM, namesOnlyRegion, pointsBetween, TOWN_SEARCH_KM, unitKey } from './trailLocation'
 import { inWriteTransaction } from './writeTransaction'
 
@@ -94,6 +94,8 @@ export async function managedNeighbours(point: { lat: number, lng: number }): Pr
  * at most and not the feature code — and the code is what tells a town from
  * a section of a city, which is no place to be "near".
  */
+const townsStmtCache = new WeakMap<object, { all: (...args: number[]) => unknown[] }>()
+
 export function townsNear(point: { lat: number, lng: number }): NearbyTown[] | null {
   const gazetteer = openGazetteer()
   if (!gazetteer)
@@ -101,10 +103,15 @@ export function townsNear(point: { lat: number, lng: number }): NearbyTown[] | n
   try {
     const dLat = TOWN_SEARCH_KM / 110.57
     const dLng = TOWN_SEARCH_KM / (111.32 * Math.max(0.05, Math.cos(point.lat * Math.PI / 180)))
-    const rows = gazetteer.db.query(`
-      SELECT name, lat, lng, feature, country, region_code FROM gazetteer_places
-      WHERE lat BETWEEN ? AND ? AND lng BETWEEN ? AND ?
-    `).all(point.lat - dLat, point.lat + dLat, point.lng - dLng, point.lng + dLng) as Array<{
+    let stmt = townsStmtCache.get(gazetteer.db as object)
+    if (!stmt) {
+      stmt = gazetteer.db.query(`
+        SELECT name, lat, lng, feature, country, region_code FROM gazetteer_places
+        WHERE lat BETWEEN ? AND ? AND lng BETWEEN ? AND ?
+      `) as { all: (...args: number[]) => unknown[] }
+      townsStmtCache.set(gazetteer.db as object, stmt)
+    }
+    const rows = stmt.all(point.lat - dLat, point.lat + dLat, point.lng - dLng, point.lng + dLng) as Array<{
       name: string
       lat: number
       lng: number
@@ -177,7 +184,7 @@ export async function heightsAlong(points: Array<{ lat: number, lng: number }>):
   if (!baseUrl || Date.now() < heightsPausedUntil)
     return null
   try {
-    const heights = await new ValhallaElevation({ baseUrl })
+    const heights = await valhallaElevation(baseUrl)
       .getElevations(points, { signal: AbortSignal.timeout(HEIGHTS_TIMEOUT_MS) })
     heightFailures = 0
     return heights
@@ -200,11 +207,20 @@ export async function locateTrail(
   if (!namesOnlyRegion(row))
     return { status: 'specific' }
 
+  const isUS = row.country === 'US'
+  const hasManagedBy = Boolean(String(row.managedBy ?? '').trim())
+  const known = isUS && hasManagedBy ? await agencyUnits() : undefined
+  // Short-circuit: a valid operator tag (rule 1) always wins without running
+  // the 5,000-row spatial agency query or gazetteer lookup.
+  if (hasManagedBy) {
+    const byOperator = betterLocation(row, { managed: [], towns: [], units: known })
+    if (byOperator?.basis === 'operator')
+      return { status: 'better', decision: byOperator }
+  }
+
   const point = { lat: row.latitude, lng: row.longitude }
   const towns = townsNear(point)
-  const isUS = row.country === 'US'
   const managed = isUS ? await managedNeighbours(point) : []
-  const known = isUS && String(row.managedBy ?? '').trim() ? await agencyUnits() : undefined
   const decision = betterLocation(row, { managed, towns: towns ?? [], units: known })
 
   // A town some way off is only where the trail is, or near it, if no ridge

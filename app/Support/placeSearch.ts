@@ -39,9 +39,11 @@ export interface PlaceSearchDeps {
   log?: (line: string) => void
 }
 
-/** Recent MapsHQ answers by query and bias, oldest dropped first. */
+/** Recent MapsHQ answers by query and bias, least-recently-used dropped first. */
 export class AnswerCache {
   private entries = new Map<string, { answer: PlaceSearchAnswer, until: number }>()
+  /** In-flight singleflight requests keyed by cache key so concurrent identical queries coalesce. */
+  readonly inFlight = new Map<string, Promise<PlaceSearchAnswer>>()
   constructor(readonly ttlMs: number, readonly maxEntries = 500) {}
 
   get(key: string, now: number): PlaceSearchAnswer | undefined {
@@ -52,6 +54,9 @@ export class AnswerCache {
       this.entries.delete(key)
       return undefined
     }
+    // Refresh recency for true O(1) LRU eviction.
+    this.entries.delete(key)
+    this.entries.set(key, hit)
     return hit.answer
   }
 
@@ -63,24 +68,59 @@ export class AnswerCache {
   }
 }
 
+const round2 = (n: number): number => Math.round(n * 100) / 100
+
 function cacheKey(query: string, options: GeocoderOptions): string {
-  // The signal is not part of the question.
+  // The signal is not part of the question. Quantize proximity/bbox to 0.01°
+  // (~1.1 km) and normalize countries so nearby callers share cached answers.
   // eslint-disable-next-line pickier/no-unused-vars
-  const { signal, ...rest } = options
-  return JSON.stringify([query.trim().toLowerCase(), rest])
+  const { signal, proximity, bbox, countries, ...rest } = options
+  const normalized: Record<string, unknown> = { ...rest }
+  if (proximity) {
+    const p = Array.isArray(proximity)
+      ? [round2(proximity[0]), round2(proximity[1])]
+      : { lat: round2((proximity as { lat: number }).lat), lng: round2((proximity as { lng: number }).lng) }
+    normalized.proximity = p
+  }
+  if (bbox && Array.isArray(bbox))
+    normalized.bbox = bbox.map(round2)
+  if (countries?.length)
+    normalized.countries = [...countries].map(c => c.toLowerCase()).sort()
+  return JSON.stringify([query.trim().toLowerCase(), normalized])
 }
 
-/** A provider that notes when it answered, so the chain's choice can be logged. */
-function noting(provider: GeocoderProvider, source: PlaceSource, answered: PlaceSource[]): GeocoderProvider {
-  return {
+/**
+ * Persistent `GeocoderChain` per `(mapshq, gazetteer)` pair so 429 cooldown
+ * state survives across requests instead of resetting on every search.
+ */
+interface PersistentChain {
+  gazetteer: GeocoderProvider | null
+  chain: GeocoderChain
+  lastSource: PlaceSource | null
+}
+
+const persistentChains = new WeakMap<GeocoderProvider, PersistentChain>()
+
+function getChain(mapshq: GeocoderProvider, gazetteer: GeocoderProvider | null): PersistentChain {
+  const cached = persistentChains.get(mapshq)
+  if (cached && cached.gazetteer === gazetteer)
+    return cached
+  const entry: PersistentChain = { gazetteer, chain: null as unknown as GeocoderChain, lastSource: null }
+  const wrap = (provider: GeocoderProvider, source: PlaceSource): GeocoderProvider => ({
     name: provider.name,
     async search(query: string, opts?: GeocoderOptions) {
       const results = await provider.search(query, opts)
-      answered.push(source)
+      entry.lastSource = source
       return results
     },
     reverse: (center: LatLngLike, opts?: GeocoderOptions) => provider.reverse(center, opts),
-  }
+  })
+  const members = [wrap(mapshq, 'mapshq')]
+  if (gazetteer)
+    members.push(wrap(gazetteer, 'gazetteer'))
+  entry.chain = new GeocoderChain(members, { fallThroughOnEmpty: true })
+  persistentChains.set(mapshq, entry)
+  return entry
 }
 
 export async function searchPlaces(query: string, options: GeocoderOptions, deps: PlaceSearchDeps): Promise<PlaceSearchAnswer> {
@@ -102,26 +142,41 @@ export async function searchPlaces(query: string, options: GeocoderOptions, deps
       answer = { ...hit, cached: true }
     }
     else {
-      const answered: PlaceSource[] = []
-      const members = [noting(deps.mapshq, 'mapshq', answered)]
-      if (deps.gazetteer)
-        members.push(noting(deps.gazetteer, 'gazetteer', answered))
-      const chain = new GeocoderChain(members, { fallThroughOnEmpty: true })
-      try {
-        const results = await chain.search(query, opts)
-        const source = answered.at(-1) ?? null
-        answer = {
-          available: true,
-          results,
-          attribution: source === 'mapshq' ? deps.mapshq.attribution : GEONAMES_ATTRIBUTION,
-          source,
+      const run = async (): Promise<PlaceSearchAnswer> => {
+        const persistent = getChain(deps.mapshq!, deps.gazetteer)
+        persistent.lastSource = null
+        try {
+          const results = await persistent.chain.search(query, opts)
+          const source = persistent.lastSource
+          const resolved: PlaceSearchAnswer = {
+            available: true,
+            results,
+            attribution: source === 'mapshq' ? deps.mapshq!.attribution : GEONAMES_ATTRIBUTION,
+            source,
+          }
+          if (source === 'mapshq' && results.length)
+            deps.cache?.set(key, resolved, now())
+          return resolved
         }
-        if (source === 'mapshq' && results.length)
-          deps.cache?.set(key, answer, now())
+        catch {
+          // MapsHQ failed and there is no gazetteer to fall back on.
+          return { available: false, results: [], source: null }
+        }
       }
-      catch {
-        // MapsHQ failed and there is no gazetteer to fall back on.
-        answer = { available: false, results: [], source: null }
+
+      if (deps.cache && !opts.signal) {
+        let pending = deps.cache.inFlight.get(key)
+        if (!pending) {
+          pending = run().finally(() => {
+            if (deps.cache!.inFlight.get(key) === pending)
+              deps.cache!.inFlight.delete(key)
+          })
+          deps.cache.inFlight.set(key, pending)
+        }
+        answer = await pending
+      }
+      else {
+        answer = await run()
       }
     }
   }

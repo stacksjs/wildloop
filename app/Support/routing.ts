@@ -125,11 +125,25 @@ export async function footpathBetween(from: LatLngLike, to: LatLngLike): Promise
   })
 }
 
+const elevationClients = new Map<string, ValhallaElevation>()
+
+/** Cached `ValhallaElevation` client per baseUrl (avoids per-request allocations). */
+export function valhallaElevation(baseUrl: string): ValhallaElevation {
+  let client = elevationClients.get(baseUrl)
+  if (!client) {
+    client = new ValhallaElevation({ baseUrl })
+    if (elevationClients.size >= 8)
+      elevationClients.delete(elevationClients.keys().next().value!)
+    elevationClients.set(baseUrl, client)
+  }
+  return client
+}
+
 /** Ascent and descent along a path, in feet. */
 export async function climbAlong(points: LatLngLike[]): Promise<{ gainFt: number, lossFt: number }> {
   const samples = resamplePath(points, CLIMB_SAMPLES)
   const heights = await firstAnswer(valhallaServers(), async (server) => {
-    const found = await new ValhallaElevation({ baseUrl: server.baseUrl })
+    const found = await valhallaElevation(server.baseUrl)
       .getElevations(samples, { signal: AbortSignal.timeout(server.timeoutMs) })
     // Outside a server's elevation data every height comes back null; ask
     // the next server rather than report a flat route.

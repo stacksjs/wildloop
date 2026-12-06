@@ -1,7 +1,7 @@
-import { resamplePath, ValhallaElevation } from 'ts-maps/services'
+import { resamplePath } from 'ts-maps/services'
 import { trailSegmentMiles } from '../../resources/functions/trail-map'
 import { primaryRoutePart } from '../../resources/functions/trail-geometry'
-import { firstAnswer, valhallaServers } from './routing'
+import { firstAnswer, valhallaElevation, valhallaServers } from './routing'
 
 export interface TrailProfilePoint { mi: number, ft: number | null, lat: number, lng: number }
 
@@ -12,7 +12,7 @@ export async function trailProfile(geometry: unknown): Promise<TrailProfilePoint
     return []
   const samples = resamplePath(line.map(([lat, lng]) => ({ lat, lng })), 160)
   const heights = await firstAnswer(valhallaServers(), async server => {
-    const values = await new ValhallaElevation({ baseUrl: server.baseUrl }).getElevations(samples, { signal: AbortSignal.timeout(server.timeoutMs) })
+    const values = await valhallaElevation(server.baseUrl).getElevations(samples, { signal: AbortSignal.timeout(server.timeoutMs) })
     if (!values.some(value => value !== null))
       throw new Error('Elevation data unavailable')
     return values

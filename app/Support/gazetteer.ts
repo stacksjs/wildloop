@@ -1,4 +1,4 @@
-import { existsSync, statSync } from 'node:fs'
+import { statSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import process from 'node:process'
 import { Gazetteer } from 'ts-maps/gazetteer'
@@ -15,29 +15,39 @@ export function gazetteerPath(): string {
   return join(dirname(resolve(database)), 'gazetteer.sqlite')
 }
 
-let open: { path: string, mtimeMs: number, gazetteer: Gazetteer } | null = null
+const STAT_INTERVAL_MS = 5_000
+let open: { path: string, mtimeMs: number, checkedAt: number, gazetteer: Gazetteer } | null = null
 
 /**
  * The gazetteer, or null when it has not been built yet (`buddy geo:import`).
  *
  * A rebuild renames a new file over the old one, and a handle already open
- * keeps reading the old inode — so the modification time is checked on each
- * call and a newer file is reopened. A stat is microseconds; a search that
- * silently kept answering from last month's data would not be noticed.
+ * keeps reading the old inode — so the modification time is re-checked every
+ * few seconds and a newer file is reopened, without hitting `statSync` on
+ * every hot search/reverse call.
  */
 export function openGazetteer(): Gazetteer | null {
   const path = gazetteerPath()
-  if (!existsSync(path)) {
+  const now = Date.now()
+  if (open && open.path === path && now - open.checkedAt < STAT_INTERVAL_MS)
+    return open.gazetteer
+
+  let mtimeMs: number
+  try {
+    mtimeMs = statSync(path).mtimeMs
+  }
+  catch {
     open?.gazetteer.close()
     open = null
     return null
   }
-  const { mtimeMs } = statSync(path)
-  if (open && open.path === path && open.mtimeMs === mtimeMs)
+  if (open && open.path === path && open.mtimeMs === mtimeMs) {
+    open.checkedAt = now
     return open.gazetteer
+  }
   open?.gazetteer.close()
   try {
-    open = { path, mtimeMs, gazetteer: new Gazetteer(path) }
+    open = { path, mtimeMs, checkedAt: now, gazetteer: new Gazetteer(path) }
     return open.gazetteer
   }
   catch {
