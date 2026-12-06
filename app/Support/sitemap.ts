@@ -68,8 +68,12 @@ const STATIC_PAGES: StaticPage[] = [
   { path: '/terms', changefreq: 'yearly', priority: '0.2' },
 ]
 
+const ISO_DATE_PREFIX = /^\d{4}-\d{2}-\d{2}/
+
 /** `YYYY-MM-DD`, which is all `<lastmod>` needs and all we can honestly give. */
 function isoDate(value?: unknown): string {
+  if (typeof value === 'string' && ISO_DATE_PREFIX.test(value))
+    return value.slice(0, 10)
   const date = value ? new Date(value as string) : new Date()
   return (Number.isNaN(date.getTime()) ? new Date() : date).toISOString().slice(0, 10)
 }
@@ -85,14 +89,22 @@ function xmlResponse(body: string): Response {
   })
 }
 
+const TRAIL_COUNT_TTL_MS = 300_000
+let cachedTrailCount: { at: number, count: number } | null = null
+
 /**
  * Trail pages worth a crawler's time: not the pieces of other trails, whose
  * pages are permanent redirects to the trail they are part of (#1002). A
  * sitemap that lists a redirect is one a search console reports as broken.
  */
 async function trailCount(): Promise<number> {
+  if (cachedTrailCount && Date.now() - cachedTrailCount.at < TRAIL_COUNT_TTL_MS)
+    return cachedTrailCount.count
   const total = await Trail.query().whereRaw(NOT_FOLDED_SQL).count().catch(() => 0)
-  return Number(total) || 0
+  const count = Number(total) || 0
+  if (count > 0)
+    cachedTrailCount = { at: Date.now(), count }
+  return count
 }
 
 /** How many trail chunks there are. Always at least one, even when empty. */

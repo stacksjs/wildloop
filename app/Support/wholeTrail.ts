@@ -77,10 +77,17 @@ const SAMPLE_METERS = 10
 const MIN_NEW_SHARE = 0.02
 
 const METERS_PER_DEGREE = 111_320
+const SAME_GROUND_METERS_SQ = SAME_GROUND_METERS * SAME_GROUND_METERS
+// Grid cell indices at 12 m resolution stay within ±1.7M globally, so
+// `ci * 4_194_304 + (cj + 2_097_152)` fits safely inside a 53-bit JS integer.
+const CELL_STRIDE = 4_194_304
+const CELL_BIAS = 2_097_152
 
 /** Lines already counted, as points close enough together to measure against. */
 class CountedGround {
-  private readonly cells = new Map<string, Array<[number, number]>>()
+  // Flat `[x0, y0, x1, y1, ...]` coordinate lists keyed by numeric cell id:
+  // avoids tens of thousands of `"i:j"` string keys and `[x, y]` tuple objects.
+  private readonly cells = new Map<number, number[]>()
   private readonly cos: number
 
   constructor(latitude: number) {
@@ -92,38 +99,56 @@ class CountedGround {
     return [point.lng * METERS_PER_DEGREE * this.cos, point.lat * METERS_PER_DEGREE]
   }
 
-  private key(x: number, y: number): string {
-    return `${Math.floor(x / SAME_GROUND_METERS)}:${Math.floor(y / SAME_GROUND_METERS)}`
+  private cellKey(ci: number, cj: number): number {
+    return ci * CELL_STRIDE + (cj + CELL_BIAS)
   }
 
   add(line: Coordinate[]): void {
     // Points every few metres along the line, so a point anywhere on it is
     // within a couple of metres of one.
     const step = SAME_GROUND_METERS / 4
+    const lngScale = METERS_PER_DEGREE * this.cos
     for (let i = 1; i < line.length; i++) {
-      const [ax, ay] = this.xy(line[i - 1])
-      const [bx, by] = this.xy(line[i])
-      const n = Math.max(1, Math.ceil(Math.hypot(bx - ax, by - ay) / step))
-      for (let k = i === 1 ? 0 : 1; k <= n; k++)
-        this.put(ax + (bx - ax) * k / n, ay + (by - ay) * k / n)
+      const a = line[i - 1]!
+      const b = line[i]!
+      const ax = a.lng * lngScale
+      const ay = a.lat * METERS_PER_DEGREE
+      const bx = b.lng * lngScale
+      const by = b.lat * METERS_PER_DEGREE
+      const dx = bx - ax
+      const dy = by - ay
+      const n = Math.max(1, Math.ceil(Math.sqrt(dx * dx + dy * dy) / step))
+      for (let k = i === 1 ? 0 : 1; k <= n; k++) {
+        const t = k / n
+        this.put(ax + dx * t, ay + dy * t)
+      }
     }
   }
 
   private put(x: number, y: number): void {
-    const key = this.key(x, y)
+    const key = this.cellKey(Math.floor(x / SAME_GROUND_METERS), Math.floor(y / SAME_GROUND_METERS))
     const cell = this.cells.get(key)
-    if (cell)
-      cell.push([x, y])
-    else this.cells.set(key, [[x, y]])
+    if (cell) {
+      cell.push(x, y)
+    }
+    else {
+      this.cells.set(key, [x, y])
+    }
   }
 
   covers(x: number, y: number): boolean {
-    const i = Math.floor(x / SAME_GROUND_METERS)
-    const j = Math.floor(y / SAME_GROUND_METERS)
+    const ci = Math.floor(x / SAME_GROUND_METERS)
+    const cj = Math.floor(y / SAME_GROUND_METERS)
     for (let di = -1; di <= 1; di++) {
+      const row = (ci + di) * CELL_STRIDE
       for (let dj = -1; dj <= 1; dj++) {
-        for (const [px, py] of this.cells.get(`${i + di}:${j + dj}`) ?? []) {
-          if (Math.hypot(px - x, py - y) <= SAME_GROUND_METERS)
+        const cell = this.cells.get(row + (cj + dj + CELL_BIAS))
+        if (!cell)
+          continue
+        for (let k = 0; k < cell.length; k += 2) {
+          const dx = cell[k]! - x
+          const dy = cell[k + 1]! - y
+          if (dx * dx + dy * dy <= SAME_GROUND_METERS_SQ)
             return true
         }
       }

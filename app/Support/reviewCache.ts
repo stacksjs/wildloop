@@ -36,6 +36,9 @@ export function cachedReviews(trailId: number, page: string, now: number = Date.
     entries.delete(key)
     return undefined
   }
+  // Refresh LRU recency so hot trail pages stay warm under crawler sweeps.
+  entries.delete(key)
+  entries.set(key, entry)
   return entry.body
 }
 

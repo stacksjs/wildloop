@@ -8,16 +8,29 @@
 // `buddy territory:ranks` covers cron/CLI.
 
 export async function recomputeTerritoryRanks(): Promise<{ updated: number, total: number }> {
-  const stats = (await TerritoryStats.all()) ?? []
+  // Only the trailing 7-day window feeds weekly_rank; filter in SQL with an
+  // 8-day floor to tolerate both `YYYY-MM-DD HH:MM:SS` and ISO `T` timestamps.
+  const since = new Date(Date.now() - 8 * 86_400_000).toISOString().slice(0, 10)
+  const [stats, gainEvents] = await Promise.all([
+    TerritoryStats.query()
+      .select('id', 'user_id', 'total_area_owned', 'total_territories_owned', 'weekly_rank', 'all_time_rank')
+      .get()
+      .then(r => r ?? []),
+    TerritoryHistory.whereIn('event_type', ['claimed', 'conquered'])
+      .select('user_id', 'event_type', 'area_at_event', 'created_at')
+      .where('created_at', '>=', since)
+      .get()
+      .then(r => r ?? []),
+  ])
   if (!stats.length)
     return { updated: 0, total: 0 }
 
-  const gainEvents = (await TerritoryHistory.whereIn('event_type', ['claimed', 'conquered']).get()) ?? []
   const assignments = computeTerritoryRankAssignments(stats, gainEvents)
+  const statsById = new Map(stats.map((s: any) => [s.id, s]))
 
   let updated = 0
   for (const a of assignments) {
-    const current = stats.find((s: any) => s.id === a.id)
+    const current = statsById.get(a.id)
     if (current && current.weekly_rank === a.weekly_rank && current.all_time_rank === a.all_time_rank)
       continue
     await TerritoryStats.forceUpdate(a.id, {

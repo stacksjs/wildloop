@@ -6,6 +6,7 @@
 // NOTE: the ORM is snake_case (rows expose column names). Model reads below use
 // snake_case; the GeoJSON properties keep camelCase for the map/frontend.
 import { Auth } from '@stacksjs/auth'
+import { db } from '@stacksjs/orm'
 
 import UserPrivacySetting from '../../Models/UserPrivacySetting'
 import { mapBoundsFromQuery } from '../../../resources/functions/map-area'
@@ -29,16 +30,18 @@ export default new Action({
         const { minLat, minLng, maxLat, maxLng } = bounds
         // Spatial columns are indexed and applied before LIMIT. Legacy rows
         // without the columns are repaired as they are encountered below.
-        const indexed = await Territory.whereIn('status', ['active', 'contested'])
-          .where('max_lat', '>=', minLat)
-          .where('min_lat', '<=', maxLat)
-          .where('max_lng', '>=', minLng)
-          .where('min_lng', '<=', maxLng)
-          .limit(limit)
-          .get()
-        const legacy = await Territory.whereIn('status', ['active', 'contested'])
-          .whereNull('min_lat')
-          .get()
+        const [indexed, legacy] = await Promise.all([
+          Territory.whereIn('status', ['active', 'contested'])
+            .where('max_lat', '>=', minLat)
+            .where('min_lat', '<=', maxLat)
+            .where('max_lng', '>=', minLng)
+            .where('min_lng', '<=', maxLng)
+            .limit(limit)
+            .get(),
+          Territory.whereIn('status', ['active', 'contested'])
+            .whereNull('min_lat')
+            .get(),
+        ])
         const repaired: any[] = []
         for (const territory of legacy ?? []) {
           if (!territory.bounding_box) continue
@@ -53,32 +56,46 @@ export default new Action({
             || bbox.maxLng < minLng || bbox.minLng > maxLng)
           ) repaired.push(territory)
         }
-        filteredTerritories = [...(indexed ?? []), ...repaired]
-          .filter((territory, index, rows) => rows.findIndex(row => row.id === territory.id) === index)
-          .slice(0, limit)
+        const seenIds = new Set<number>()
+        filteredTerritories = []
+        for (const territory of [...(indexed ?? []), ...repaired]) {
+          if (seenIds.has(territory.id))
+            continue
+          seenIds.add(territory.id)
+          filteredTerritories.push(territory)
+          if (filteredTerritories.length >= limit)
+            break
+        }
       }
       else {
-        filteredTerritories = await Territory.whereIn('status', ['active', 'contested']).limit(limit).get()
+        filteredTerritories = (await Territory.whereIn('status', ['active', 'contested']).limit(limit).get()) ?? []
       }
 
-      const userIds = [...new Set(filteredTerritories.map((t: any) => t.user_id))]
-      const users = await User.whereIn('id', userIds).get()
-      const userMap = new Map(users.map((u: any) => [u.id, u]))
-      const settingsRows = userIds.length
-        ? (await UserPrivacySetting.whereIn('user_id', userIds).get().catch(() => [])) ?? []
-        : []
-      const settingsMap = new Map(settingsRows.map((row: any) => [row.user_id, row]))
-      const blockedIds = await blockedUserIdsFor(currentUserId)
+      const userIds = [...new Set(filteredTerritories.map((t: any) => t.user_id).filter(Boolean))]
+      const territoryIds = filteredTerritories.map((territory: any) => Number(territory.id)).filter(id => Number.isInteger(id) && id > 0)
 
-      // Defense counts come from the history log (the 'defended' events #941
-      // writes), so the map can show real defend tallies per territory.
-      const territoryIds = filteredTerritories.map((territory: any) => territory.id)
-      const defendRows = territoryIds.length
-        ? (await TerritoryHistory.where('event_type', '=', 'defended').whereIn('territory_id', territoryIds).get()) ?? []
-        : []
+      // Batch all independent hydration queries in parallel, and aggregate
+      // defense counts in SQL via GROUP BY instead of fetching every history row.
+      const [users, settingsRows, blockedIds, defendRows] = await Promise.all([
+        userIds.length ? User.whereIn('id', userIds).get().then(r => r ?? []) : Promise.resolve([]),
+        userIds.length ? UserPrivacySetting.whereIn('user_id', userIds).get().then(r => r ?? []).catch(() => []) : Promise.resolve([]),
+        blockedUserIdsFor(currentUserId),
+        territoryIds.length
+          ? db.sql`
+              SELECT territory_id, COUNT(*) AS n
+              FROM territory_histories
+              WHERE event_type = 'defended'
+                AND territory_id IN (SELECT value FROM json_each(${JSON.stringify(territoryIds)}))
+              GROUP BY territory_id
+            `.execute().catch(() => []) as Promise<Array<{ territory_id: number, n: number }>>
+          : Promise.resolve([]),
+      ])
+
+      const userMap = new Map(users.map((u: any) => [u.id, u]))
+      const settingsMap = new Map(settingsRows.map((row: any) => [row.user_id, row]))
       const defendCounts = new Map<number, number>()
-      for (const row of defendRows)
-        defendCounts.set(row.territory_id, (defendCounts.get(row.territory_id) ?? 0) + 1)
+      for (const row of defendRows ?? [])
+        defendCounts.set(Number(row.territory_id), Number(row.n) || 0)
 
       const features = filteredTerritories
         .filter((t: any) => !blockedIds.has(t.user_id))

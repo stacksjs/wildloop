@@ -95,21 +95,30 @@ export function solarOffsetHours(lng: number): number {
 /** Fold MET's hourly-then-six-hourly series into local days. */
 export function dailyForecast(series: MetEntry[], lng: number, days = 7): Forecast {
   const offsetMs = solarOffsetHours(lng) * 3_600_000
-  const byDate = new Map<string, { temps: number[], winds: number[], precipitation: number, worst: string, coveredUntil: number }>()
+  const byDate = new Map<string, { tempCount: number, minTemp: number, maxTemp: number, maxWind: number, precipitation: number, worst: string, worstSeverity: number, coveredUntil: number }>()
 
-  for (const entry of series) {
+  for (let i = 0; i < series.length; i++) {
+    const entry = series[i]!
     const at = Date.parse(entry.time)
     if (!Number.isFinite(at))
       continue
     const local = new Date(at + offsetMs)
     const date = local.toISOString().slice(0, 10)
-    const day = byDate.get(date) ?? { temps: [], winds: [], precipitation: 0, worst: '', coveredUntil: 0 }
+    let day = byDate.get(date)
+    if (!day) {
+      day = { tempCount: 0, minTemp: Number.POSITIVE_INFINITY, maxTemp: Number.NEGATIVE_INFINITY, maxWind: 0, precipitation: 0, worst: '', worstSeverity: -1, coveredUntil: 0 }
+      byDate.set(date, day)
+    }
 
     const details = entry.data.instant?.details
-    if (typeof details?.air_temperature === 'number')
-      day.temps.push(details.air_temperature)
-    if (typeof details?.wind_speed === 'number')
-      day.winds.push(details.wind_speed)
+    if (typeof details?.air_temperature === 'number') {
+      const t = details.air_temperature
+      day.tempCount++
+      if (t < day.minTemp) day.minTemp = t
+      if (t > day.maxTemp) day.maxTemp = t
+    }
+    if (typeof details?.wind_speed === 'number' && details.wind_speed > day.maxWind)
+      day.maxWind = details.wind_speed
 
     // Precipitation over whichever window is published, counted once: the
     // hourly entries carry next_1_hours, the later six-hourly ones only
@@ -128,26 +137,27 @@ export function dailyForecast(series: MetEntry[], lng: number, days = 7): Foreca
     const code = window?.summary?.symbol_code
     if (code && hour >= 7 && hour <= 19) {
       const { symbol } = describeSymbol(code)
-      if (!day.worst || severity(symbol) > severity(day.worst))
+      const sev = severity(symbol)
+      if (!day.worst || sev > day.worstSeverity) {
         day.worst = symbol
+        day.worstSeverity = sev
+      }
     }
-
-    byDate.set(date, day)
   }
 
   const out: ForecastDay[] = []
   for (const [date, day] of byDate) {
     // A day with too few readings (the tail of the series, or tonight only)
     // would report a "high" that is really one evening reading.
-    if (day.temps.length < 2 || !day.worst)
+    if (day.tempCount < 2 || !day.worst)
       continue
     const { symbol, label, icon } = describeSymbol(day.worst)
     out.push({
       date,
-      high: celsiusToF(Math.max(...day.temps)),
-      low: celsiusToF(Math.min(...day.temps)),
+      high: celsiusToF(day.maxTemp),
+      low: celsiusToF(day.minTemp),
       precipitationMm: Math.round(day.precipitation * 10) / 10,
-      windMph: day.winds.length ? msToMph(Math.max(...day.winds)) : 0,
+      windMph: day.maxWind > 0 ? msToMph(day.maxWind) : 0,
       symbol,
       label,
       icon,
@@ -172,6 +182,7 @@ function roundCoordinate(value: number): number {
 }
 
 const cache = new Map<string, { expires: number, forecast: Forecast }>()
+const inFlight = new Map<string, Promise<Forecast | null>>()
 const MIN_CACHE_MS = 30 * 60_000
 const MAX_CACHE_ENTRIES = 2000
 
@@ -187,27 +198,51 @@ export async function forecastFor(lat: number, lng: number, fetcher: typeof fetc
   const lo = roundCoordinate(lng)
   const key = `${la},${lo}`
   const hit = cache.get(key)
-  if (hit && hit.expires > Date.now())
+  if (hit && hit.expires > Date.now()) {
+    // Refresh LRU order on cache hit.
+    cache.delete(key)
+    cache.set(key, hit)
     return hit.forecast
+  }
 
-  try {
-    const res = await fetcher(`https://api.met.no/weatherapi/locationforecast/2.0/compact?lat=${la}&lon=${lo}`, {
-      headers: { 'User-Agent': USER_AGENT, 'Accept': 'application/json' },
-      signal: AbortSignal.timeout(8000),
-    })
-    if (!res.ok)
+  // Coalesce concurrent requests for the same ~1 km cell (only for the default
+  // fetcher so tests passing custom fetchers remain isolated).
+  if (fetcher === fetch) {
+    const pending = inFlight.get(key)
+    if (pending)
+      return pending
+  }
+
+  const run = (async (): Promise<Forecast | null> => {
+    try {
+      const res = await fetcher(`https://api.met.no/weatherapi/locationforecast/2.0/compact?lat=${la}&lon=${lo}`, {
+        headers: { 'User-Agent': USER_AGENT, 'Accept': 'application/json' },
+        signal: AbortSignal.timeout(8000),
+      })
+      if (!res.ok)
+        return hit?.forecast ?? null
+      const body = await res.json() as { properties?: { timeseries?: MetEntry[] } }
+      const forecast = dailyForecast(body.properties?.timeseries ?? [], lo)
+      const expires = Math.max(Date.parse(res.headers.get('expires') ?? '') || 0, Date.now() + MIN_CACHE_MS)
+
+      cache.delete(key)
+      if (cache.size >= MAX_CACHE_ENTRIES)
+        cache.delete(cache.keys().next().value!)
+      cache.set(key, { expires, forecast })
+      return forecast
+    }
+    catch {
+      // A stale forecast beats none while MET is briefly unreachable.
       return hit?.forecast ?? null
-    const body = await res.json() as { properties?: { timeseries?: MetEntry[] } }
-    const forecast = dailyForecast(body.properties?.timeseries ?? [], lo)
-    const expires = Math.max(Date.parse(res.headers.get('expires') ?? '') || 0, Date.now() + MIN_CACHE_MS)
+    }
+  })()
 
-    if (cache.size >= MAX_CACHE_ENTRIES)
-      cache.delete(cache.keys().next().value!)
-    cache.set(key, { expires, forecast })
-    return forecast
+  if (fetcher === fetch) {
+    inFlight.set(key, run)
+    run.finally(() => {
+      if (inFlight.get(key) === run)
+        inFlight.delete(key)
+    })
   }
-  catch {
-    // A stale forecast beats none while MET is briefly unreachable.
-    return hit?.forecast ?? null
-  }
+  return run
 }

@@ -18,8 +18,20 @@ export async function runTerritoryDecaySweep(opts?: { staleDays?: number, expire
   contested: Array<{ id: number, name: string }>
   expired: Array<{ id: number, name: string }>
 }> {
-  const territories = (await Territory.whereIn('status', ['active', 'contested']).get()) ?? []
+  // Narrow projection: decay classification never reads `polygon_data` blobs.
+  const territories = (await Territory.whereIn('status', ['active', 'contested'])
+    .select('id', 'user_id', 'name', 'status', 'area_size', 'claimed_at', 'last_activity_at')
+    .get()) ?? []
   const plan = computeTerritoryDecay(territories, opts ?? {})
+
+  const affectedOwnerIds = [...new Set([
+    ...plan.toContest.map(t => t.user_id),
+    ...plan.toExpire.map(t => t.user_id),
+  ].filter(Boolean))]
+  const owners = affectedOwnerIds.length
+    ? (await User.whereIn('id', affectedOwnerIds).select('id', 'name').get().catch(() => [])) ?? []
+    : []
+  const ownerNames = new Map(owners.map((u: any) => [u.id, u.name]))
 
   const contested: Array<{ id: number, name: string }> = []
   const expired: Array<{ id: number, name: string }> = []
@@ -37,7 +49,7 @@ export async function runTerritoryDecaySweep(opts?: { staleDays?: number, expire
         notes: 'Territory decaying, owner inactive',
       })
       contested.push({ id: t.id, name: t.name ?? `Territory #${t.id}` })
-      await notifyOwner(t.user_id, 'conquest_attack', `${t.name ?? 'Your territory'} is decaying. Run through it to defend it!`, `/territory/${t.id}`)
+      await notifyOwner(t.user_id, ownerNames.get(t.user_id), 'conquest_attack', `${t.name ?? 'Your territory'} is decaying. Run through it to defend it!`, `/territory/${t.id}`)
     }
     catch (error) {
       console.error(`Decay contest failed for territory #${t.id}:`, error)
@@ -64,7 +76,7 @@ export async function runTerritoryDecaySweep(opts?: { staleDays?: number, expire
       await applyExpiryStats(t.user_id, t.area_size || 0, ownershipDuration)
 
       expired.push({ id: t.id, name: t.name ?? `Territory #${t.id}` })
-      await notifyOwner(t.user_id, 'conquest_attack', `${t.name ?? 'Your territory'} expired after inactivity. The land is up for grabs.`, `/territories`)
+      await notifyOwner(t.user_id, ownerNames.get(t.user_id), 'conquest_attack', `${t.name ?? 'Your territory'} expired after inactivity. The land is up for grabs.`, `/territories`)
     }
     catch (error) {
       console.error(`Decay expiry failed for territory #${t.id}:`, error)
@@ -129,13 +141,12 @@ async function applyExpiryStats(userId: number, area: number, ownershipDurationS
 }
 
 /** Best-effort notification - never lets a notify failure break the sweep. */
-async function notifyOwner(recipientId: number, type: string, body: string, link: string) {
+async function notifyOwner(recipientId: number, ownerName: string | undefined, type: string, body: string, link: string) {
   try {
-    const owner = await User.find(recipientId)
     await UserNotification.forceCreate({
       recipient_id: recipientId,
       actor_id: recipientId,
-      actor_name: owner?.name ?? 'Wildloop',
+      actor_name: ownerName ?? 'Wildloop',
       type,
       body,
       link,
