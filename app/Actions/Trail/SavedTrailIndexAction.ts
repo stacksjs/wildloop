@@ -24,7 +24,12 @@ export default new Action({
         .get()) ?? []
 
       const trailIds = [...new Set(rows.map((r: any) => r.trail_id).filter(Boolean))]
-      const trails = trailIds.length ? await Trail.whereIn('id', trailIds).get() : []
+      // Narrow projection: skip multi-KB `geometry` and `description` blobs for summary cards.
+      const trails = trailIds.length
+        ? await Trail.whereIn('id', trailIds)
+            .select('id', 'name', 'location', 'difficulty', 'distance', 'elevation', 'rating', 'review_count', 'image')
+            .get()
+        : []
       const trailById = new Map(trails.map((t: any) => [t.id, t]))
 
       // Only the hearts: a row can be a trail marked done and not saved.

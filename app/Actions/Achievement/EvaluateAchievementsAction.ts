@@ -22,9 +22,23 @@ export async function evaluateAchievementsForUser(userId: number): Promise<{
   if (!definitions.length)
     return { evaluated: 0, unlocked: [] }
 
-  const activities = (await Activity.where('user_id', '=', userId).get()) ?? []
-  const kudosGiven = (await Kudos.where('giver_id', '=', userId).get()) ?? []
-  const stats = await TerritoryStats.where('user_id', '=', userId).first()
+  // Narrow projections in parallel: skip multi-MB `gpx_data` and `notes` blobs on every activity!
+  const [activities, kudosGiven, stats, existing] = await Promise.all([
+    Activity.where('user_id', '=', userId)
+      .select('distance', 'elevation', 'trail_id', 'completed_at', 'splits', 'integrity_status')
+      .get()
+      .then(r => r ?? []),
+    Kudos.where('giver_id', '=', userId)
+      .select('id')
+      .get()
+      .then(r => r ?? []),
+    TerritoryStats.where('user_id', '=', userId)
+      .select('territories_conquered', 'territories_defended', 'total_territories_owned')
+      .first(),
+    UserAchievement.where('user_id', '=', userId)
+      .get()
+      .then(r => r ?? []),
+  ])
 
   // The fold itself lives in resources/functions/achievements.ts so the
   // database seeder computes a user's standing from exactly the same rules
@@ -32,8 +46,8 @@ export async function evaluateAchievementsForUser(userId: number): Promise<{
   const metricValues = achievementMetricValues({ activities, kudosGiven, stats })
 
   const entries = computeAchievementProgress(definitions, metricValues)
-  const existing = (await UserAchievement.where('user_id', '=', userId).get()) ?? []
   const existingByAchievement = new Map(existing.map((u: any) => [u.achievement_id, u]))
+  const defById = new Map(definitions.map((d: any) => [d.id, d]))
 
   const unlocked: Array<{ id: number, name: string }> = []
   for (const entry of entries) {
@@ -69,7 +83,7 @@ export async function evaluateAchievementsForUser(userId: number): Promise<{
     }
 
     if (freshUnlock) {
-      const def = definitions.find((d: any) => d.id === entry.achievement_id)
+      const def = defById.get(entry.achievement_id)
       unlocked.push({ id: entry.achievement_id, name: def?.name ?? 'Achievement' })
       try {
         await UserNotification.forceCreate({

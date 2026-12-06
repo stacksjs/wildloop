@@ -16,7 +16,8 @@ export default new Action({
     if (!trailId)
       return response.json({ success: false, error: 'Trail ID is required' }, 422)
 
-    const trail = await Trail.find(trailId)
+    // Only fetch coordinates; skip the trail's geometry and description blobs.
+    const trail = await Trail.where('id', '=', trailId).select('id', 'latitude', 'longitude').first()
     if (!trail)
       return response.json({ success: false, error: 'Trail not found' }, 404)
 

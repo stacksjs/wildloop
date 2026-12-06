@@ -20,18 +20,29 @@ export default new Action({
       return response.json({ success: false, error: 'Authentication required' }, 401)
 
     try {
-      const activities = (await Activity
-        .where('user_id', '=', user.id)
-        .where('trail_id', '>', 0)
-        .get()) ?? []
-      const visited = (await SavedTrail
-        .where('user_id', '=', user.id)
-        .where('has_visited', true)
-        .get()) ?? []
+      // Narrow projections in parallel: never pull multi-MB `gpx_data` or trail `geometry` blobs.
+      const [activities, visited] = await Promise.all([
+        Activity
+          .where('user_id', '=', user.id)
+          .where('trail_id', '>', 0)
+          .select('trail_id', 'completed_at', 'created_at')
+          .get()
+          .then(r => r ?? []),
+        SavedTrail
+          .where('user_id', '=', user.id)
+          .where('has_visited', true)
+          .select('trail_id', 'updated_at', 'created_at')
+          .get()
+          .then(r => r ?? []),
+      ])
 
       const completions = summariseCompletions(activities as any[], visited as any[])
       const trailIds = completions.map(c => c.trailId)
-      const trails = trailIds.length ? await Trail.whereIn('id', trailIds).get() : []
+      const trails = trailIds.length
+        ? await Trail.whereIn('id', trailIds)
+            .select('id', 'name', 'location', 'difficulty', 'distance', 'elevation', 'rating', 'review_count', 'image')
+            .get()
+        : []
       const trailById = new Map(trails.map((t: any) => [t.id, t]))
 
       const completedTrails = completions
