@@ -8,12 +8,17 @@
  *   `X-MapsHQ-Key` header, or as `?key=` for tile and TileJSON URLs; a secret
  *   key in a URL is refused, as everywhere in MapsHQ (ADR 0004). The key is
  *   looked up by its SHA-256 in the key-status store MapsHQ publishes to
- *   (`MAPSHQ_KEYS`, a KV namespace of `{ active, origins? }` by hash), with a
- *   minute's memory per isolate, so a revocation reaches the edge within the
- *   store's own propagation plus a minute. A browser request from an origin
- *   the key does not list is refused. Refusals are MapsHQ's problem+json
- *   errors, never cached. Without the store bound, every request on this
- *   host is refused as `unavailable`: no key can be checked, so none passes.
+ *   (`MAPSHQ_KEYS`, a KV namespace of `{ active, origins, expires? }` by
+ *   hash, written by MapsHQ's app/Tiles/keyStatus.ts), with a minute's memory
+ *   per isolate, so a revocation reaches the edge within the store's own
+ *   propagation plus a minute. MapsHQ publishes only keys that may load tiles
+ *   (publishable, `tiles` scope, standing, team not suspended); any other is
+ *   absent. A key past `expires` is refused at once, whatever was
+ *   remembered. A browser request from an origin the key does not list is
+ *   refused, with MapsHQ's own rule: an exact origin, or `https://*.example.com`
+ *   for its subdomains. Refusals are MapsHQ's problem+json errors, never
+ *   cached. Without the store bound, every request on this host is refused as
+ *   `unavailable`: no key can be checked, so none passes.
  * - Usage (M160). One data point per tile, TileJSON or object served to a
  *   key, into the `MAPSHQ_TILE_USAGE` Analytics Engine dataset, after the
  *   response and never in its way. Unbound, nothing is counted: tiles are not
@@ -22,8 +27,8 @@
  *   MapsHQ's attribution with the data credits the licences require, in
  *   place of the Wildloop line the build publishes.
  *
- * The stores are bound under `infrastructure.workers.tiles.bindings` in
- * config/cloud.ts once M159 and M160 settle them.
+ * Both stores are bound under `infrastructure.workers.tiles.bindings` in
+ * config/cloud.ts.
  */
 import type { AuthorizeResult, TileJSONHostFields, TileServedEvent, TileWorkerEnv } from 'ts-maps/worker'
 
@@ -55,8 +60,10 @@ export interface MapsHQTilesEnv {
 /** A key as the store publishes it, by the SHA-256 of the key. */
 export interface KeyStatus {
   active: boolean
-  /** Origins a browser may use the key from; empty or absent for any. */
+  /** Origins a browser may use the key from (exact, or `scheme://*.domain`); empty or absent for any. */
   origins?: string[]
+  /** When the key stops working, in Unix milliseconds; absent for no expiry. */
+  expires?: number
 }
 
 /** What the key check hands the usage hook. */
@@ -225,6 +232,31 @@ function requestOrigin(request: Request): string | null {
   }
 }
 
+/**
+ * MapsHQ's origin rule (`originAllowed` in @stacksjs/auth, which the API
+ * applies to the same keys): an exact origin, `scheme://*.domain` for any
+ * subdomain of `domain` on that scheme, or `*` for any. Case and trailing
+ * slashes in the rule do not matter.
+ */
+export function originAllowed(origin: string, allowed: readonly string[]): boolean {
+  let parsed: URL
+  try {
+    parsed = new URL(origin)
+  }
+  catch {
+    return false
+  }
+  return allowed.some((entry) => {
+    const rule = entry.trim().toLowerCase().replace(/\/+$/, '')
+    if (rule === '*')
+      return true
+    const wildcard = /^(https?):\/\/\*\.(.+)$/.exec(rule)
+    if (wildcard)
+      return parsed.protocol === `${wildcard[1]}:` && parsed.host.endsWith(`.${wildcard[2]}`)
+    return parsed.origin === rule
+  })
+}
+
 /** The key check: the tile Worker's `authorize`. Nothing for any host but MapsHQ's. */
 export async function authorizeMapsHQ(request: Request, env: TileWorkerEnv, now: number = Date.now()): Promise<AuthorizeResult> {
   if (!isMapsHQHost(request))
@@ -243,10 +275,10 @@ export async function authorizeMapsHQ(request: Request, env: TileWorkerEnv, now:
     return problem(503, 'unavailable', 'Keys cannot be checked on this host yet')
   const keyHash = await cachedKeyHash(key)
   const status = await keyStatus(store, keyHash, now)
-  if (!status?.active)
+  if (!status?.active || (typeof status.expires === 'number' && status.expires <= now))
     return problem(401, 'invalid_key')
   const origin = requestOrigin(request)
-  if (origin && status.origins?.length && !status.origins.includes(origin))
+  if (origin && status.origins?.length && !originAllowed(origin, status.origins))
     return problem(403, 'origin_not_allowed', `${origin} is not among this key's origins`)
   return { context: { keyHash } satisfies KeyContext }
 }

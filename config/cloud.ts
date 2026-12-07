@@ -633,10 +633,13 @@ export const tsCloud: TsCloudConfig = {
      *
      * On that host only, the Worker checks MapsHQ keys, records usage and
      * presents MapsHQ's TileJSON (cloud/workers/mapshq-tiles.ts). It reads
-     * the keys from a MAPSHQ_KEYS KV namespace and writes usage to a
-     * MAPSHQ_TILE_USAGE Analytics Engine dataset; both are bound here once
-     * MapsHQ settles them (M159, M160). Until MAPSHQ_KEYS is bound, every
-     * request on tiles.mapshq.org is refused as unavailable.
+     * the keys from the MAPSHQ_KEYS KV namespace, which MapsHQ publishes to
+     * (stacksjs/mapshq M159, its app/Tiles/keyStatus.ts) under the same
+     * title, `mapshq-tile-keys`; deploy creates the namespace if MapsHQ has
+     * not yet. It writes one data point per request served to a key into the
+     * MAPSHQ_TILE_USAGE Analytics Engine dataset (M160), which Cloudflare
+     * creates on the first write. tiles.wildloop.org reads and writes
+     * neither. The deploy token needs Workers KV Storage: Edit.
      */
     workers: {
       tiles: {
@@ -644,6 +647,8 @@ export const tsCloud: TsCloudConfig = {
         entry: 'cloud/workers/tiles.ts',
         bindings: {
           r2Buckets: { TILES: 'wildloop-tiles' },
+          kvNamespaces: { MAPSHQ_KEYS: 'mapshq-tile-keys' },
+          analyticsEngineDatasets: { MAPSHQ_TILE_USAGE: 'mapshq_tile_usage' },
         },
         customDomains: ['tiles.wildloop.org', 'tiles.mapshq.org'],
       },

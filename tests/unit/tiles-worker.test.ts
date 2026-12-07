@@ -3,7 +3,7 @@ import type { KeyStatus, UsageSink } from '../../cloud/workers/mapshq-tiles'
 import { afterAll, beforeEach, describe, expect, it } from 'bun:test'
 import { TileType, writePMTiles } from 'ts-maps/pmtiles'
 import { createTileWorker } from 'ts-maps/worker'
-import { forgetKeys, MAPSHQ_TILEJSON, sha256Hex } from '../../cloud/workers/mapshq-tiles'
+import { authorizeMapsHQ, forgetKeys, MAPSHQ_TILEJSON, originAllowed, sha256Hex } from '../../cloud/workers/mapshq-tiles'
 import tilesWorker, { tileWorkerOptions } from '../../cloud/workers/tiles'
 
 // The tiles Worker on its two hostnames: tiles.wildloop.org exactly as it was
@@ -87,6 +87,9 @@ function usageSink(): UsageSink & { points: Array<{ indexes?: string[], blobs?: 
 const KEY = 'mapshq_pk_live_good'
 const REVOKED = 'mapshq_pk_live_revoked'
 const RESTRICTED = 'mapshq_pk_live_restricted'
+const WILDCARD = 'mapshq_pk_live_wildcard'
+const EXPIRING = 'mapshq_pk_live_expiring'
+const EXPIRES_AT = Date.parse('2030-01-01T00:00:00Z')
 
 let bucket: MemoryBucket
 let keys: MemoryKeys
@@ -116,6 +119,8 @@ beforeEach(async () => {
     [await sha256Hex(KEY)]: { active: true },
     [await sha256Hex(REVOKED)]: { active: false },
     [await sha256Hex(RESTRICTED)]: { active: true, origins: ['https://shop.example'] },
+    [await sha256Hex(WILDCARD)]: { active: true, origins: ['https://*.example.com'] },
+    [await sha256Hex(EXPIRING)]: { active: true, origins: [], expires: EXPIRES_AT },
   })
   usage = usageSink()
 })
@@ -191,6 +196,23 @@ describe('tiles.mapshq.org', () => {
     expect(allowed.status).toBe(200)
   })
 
+  it('matches subdomain wildcards as MapsHQ does', async () => {
+    const sub = await call(tilesWorker, tile, { headers: { 'X-MapsHQ-Key': WILDCARD, 'Origin': 'https://maps.example.com' } })
+    expect(sub.status).toBe(200)
+    for (const origin of ['https://example.com', 'http://maps.example.com', 'https://maps.example.com.evil.example']) {
+      const res = await call(tilesWorker, tile, { headers: { 'X-MapsHQ-Key': WILDCARD, 'Origin': origin } })
+      expect([origin, res.status]).toEqual([origin, 403])
+    }
+  })
+
+  it('refuses a key past its expiry, even one it remembers', async () => {
+    const before = await authorizeMapsHQ(new Request(tile, { headers: { 'X-MapsHQ-Key': EXPIRING } }), { MAPSHQ_KEYS: keys } as never, EXPIRES_AT - 1)
+    expect(before).toEqual({ context: { keyHash: await sha256Hex(EXPIRING) } })
+    const after = await authorizeMapsHQ(new Request(tile, { headers: { 'X-MapsHQ-Key': EXPIRING } }), { MAPSHQ_KEYS: keys } as never, EXPIRES_AT)
+    expect(after instanceof Response && after.status).toBe(401)
+    expect(keys.reads).toHaveLength(1)
+  })
+
   it('serves the same tile bytes as tiles.wildloop.org to a valid key, in the header or the URL', async () => {
     const wildloop = await call(tilesWorker, tile.replace(host, 'https://tiles.wildloop.org'))
     const byHeader = await call(tilesWorker, tile, { headers: { 'X-MapsHQ-Key': KEY } })
@@ -248,5 +270,20 @@ describe('tiles.mapshq.org', () => {
     )
     expect(responses.every(r => r.status === 200)).toBe(true)
     expect(keys.reads).toHaveLength(1)
+  })
+})
+
+describe('originAllowed, MapsHQ\'s origin rule', () => {
+  it.each([
+    ['https://shop.example', ['https://shop.example'], true],
+    ['https://shop.example', ['HTTPS://Shop.Example/'], true],
+    ['https://shop.example:8443', ['https://shop.example'], false],
+    ['https://a.b.example.com', ['https://*.example.com'], true],
+    ['https://example.com', ['https://*.example.com'], false],
+    ['http://a.example.com', ['https://*.example.com'], false],
+    ['https://anything.test', ['*'], true],
+    ['not a url', ['*'], false],
+  ] as const)('%s against %j is %s', (origin, allowed, expected) => {
+    expect(originAllowed(origin, allowed)).toBe(expected)
   })
 })
