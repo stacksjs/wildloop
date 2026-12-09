@@ -17,7 +17,10 @@ async function open(signedIn = true, geometry: string | null = TRAIL.geometry, r
   return screen
 }
 function props(screen: any) {
-  return screen.sent.filter((m: any) => m.type === 'MUTATE').flatMap((m: any) => m.payload.operations).filter((o: any) => o.op === 'updateNode').map((o: any) => o.patch.props ?? {})
+  return screen.sent
+    .filter((m: any) => m.type === 'MUTATE')
+    .flatMap((m: any) => m.payload.operations)
+    .flatMap((o: any) => o.op === 'updateNode' ? [o.patch?.props ?? {}] : o.op === 'createNode' ? [o.node?.props ?? {}] : [])
 }
 
 describe('native trail details', () => {

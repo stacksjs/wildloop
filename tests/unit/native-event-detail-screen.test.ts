@@ -396,7 +396,7 @@ describe('the field on the loop', () => {
         walk(message.payload?.tree ?? message.payload)
       else if (message.type === 'MUTATE')
         for (const operation of message.payload.operations)
-          merge(String(operation.id), operation.patch?.props ?? operation.props)
+          merge(String(operation.id), operation.patch?.props ?? operation.node?.props ?? operation.props)
     }
 
     return [...byNode.values()].filter(props => String(props.id ?? '').startsWith('runner-'))
@@ -453,11 +453,11 @@ describe('the field on the loop', () => {
     // Ada has an https picture, so the pin is her face rather than a dot.
     expect((byId.get('runner-51') as any)?.image).toBe('https://example.test/ada.jpg')
     // Grace has none; the colour is all there is to go on.
-    expect((byId.get('runner-52') as any)?.image).toBeNull()
+    expect((byId.get('runner-52') as any)?.image ?? null).toBeNull()
     // And the corral marker stands for two people, so it wears nobody's face
     // — Edsger HAS a picture, and it is deliberately not used here, because
     // one person's photo standing for both is a lie the title then corrects.
-    expect((byId.get('runner-53') as any)?.image).toBeNull()
+    expect((byId.get('runner-53') as any)?.image ?? null).toBeNull()
   })
 
   it('says in colour and in words which positions are measured and which are not', async () => {

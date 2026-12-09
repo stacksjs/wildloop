@@ -31,13 +31,13 @@ export async function blockedUserIdsFor(viewerId: number | null): Promise<Set<nu
   if (!viewerId)
     return new Set()
   const [outgoing, incoming] = await Promise.all([
-    UserBlock.where('blocker_id', '=', viewerId).get().then(r => r ?? []),
-    UserBlock.where('blocked_id', '=', viewerId).get().then(r => r ?? []),
+    Promise.resolve(UserBlock.where('blocker_id', '=', viewerId).get()),
+    Promise.resolve(UserBlock.where('blocked_id', '=', viewerId).get()),
   ])
   const ids = new Set<number>()
-  for (const row of outgoing as any[])
+  for (const row of (outgoing ?? []) as any[])
     ids.add(row.blocked_id)
-  for (const row of incoming as any[])
+  for (const row of (incoming ?? []) as any[])
     ids.add(row.blocker_id)
   return ids
 }

@@ -116,9 +116,10 @@ describe('a native conditional, and when it is resolved', () => {
 
   it('applies `:if` on a loop row too', () => {
     const rows = probe.operations.filter(op => op.op === 'createNode' && op.node?.props?.testID === 'loop-if')
-    // Two rows are rendered; the one whose `ok` is false is removed again.
-    expect(rows.length).toBe(2)
-    expect(rows.some(row => probe.operations.some(op => op.op === 'removeNode' && op.id === row.id))).toBe(true)
+    // stx >= 0.2.913 evaluates `:if` before creating the loop row, so only
+    // the truthy row is created (previously both were created and one removed).
+    const surviving = rows.filter(row => !probe.operations.some(op => op.op === 'removeNode' && op.id === row.id))
+    expect(surviving.length).toBe(1)
   })
 
   /*

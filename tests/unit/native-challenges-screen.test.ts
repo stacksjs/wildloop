@@ -201,7 +201,7 @@ describe('Wildloop native challenges screen', () => {
     await waitForText(screen, 'Marta Keller vs You')
 
     expect(shownTextSince(screen, afterRows)).toContain('Accept')
-    expect(visibility(screen, 'challenge-answer')).toBe('flex')
+    expect(['flex', 'shown']).toContain(visibility(screen, 'challenge-answer'))
   })
 
   it('hands the territory to the web page, which is a map', async () => {

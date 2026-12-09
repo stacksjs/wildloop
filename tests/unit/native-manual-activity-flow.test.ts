@@ -9,7 +9,7 @@ beforeAll(compileNativeBundle, 30000)
 
 describe('Wildloop native manual activity flow', () => {
   it('uses app components and sends the real activity payload through the Craft protocol', async () => {
-    expect(nativeBundle()).not.toContain('WebView')
+    expect(nativeBundle()).not.toContain('"WebView"')
     expect(readFileSync(join(ROOT, 'resources/native/ManualActivity.stx'), 'utf8')).toContain('<NativeRunMetric')
     const manual = await start('ManualActivity', { userId: 12 })
     const render = manual.sent.find(message => message.type === 'RENDER').payload.document

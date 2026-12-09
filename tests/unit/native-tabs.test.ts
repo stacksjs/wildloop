@@ -37,10 +37,12 @@ describe('the tab bar highlight', () => {
     // out of the layout so the next tab cannot land the same way.
     const layout = await Bun.file(new URL('../../resources/layouts/default.stx', import.meta.url)).text()
     const bar = layout.slice(layout.indexOf('<NativeTabBar'), layout.indexOf('</NativeTabBar>'))
-    const hrefs = [...bar.matchAll(/<NativeTabItem[^>]*href="([^"]+)"/g)].map(match => match[1])
+    const hrefs = [...bar.matchAll(/<NativeTabItem[^>]*href="([^"]+)"/g)]
+      .map(match => match[1])
+      .filter((href): href is string => Boolean(href))
 
     expect(hrefs.length).toBeGreaterThan(0)
     for (const href of hrefs)
-      expect(activeTabFor(href)).toBe(href)
+      expect<string | null>(activeTabFor(href)).toBe(href)
   })
 })

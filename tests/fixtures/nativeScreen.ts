@@ -174,9 +174,11 @@ export async function start(route: string, params: Record<string, unknown> = {},
       const candidates = [nodes.get(testID), ...created, ...bound].filter(Boolean) as string[]
       // The most recently created node wins, so a list test taps the last row
       // it was given rather than whichever one the protocol numbered first.
+      // stx >= 0.2.913 embeds events directly on `createNode.node.events` as
+      // well as patching them via `updateNode.patch.events`.
       const handlerId = operations
-        .filter(operation => candidates.includes(String(operation.id)) && operation.patch?.events?.[name])
-        .map(operation => operation.patch.events[name])
+        .filter(operation => candidates.includes(String(operation.id)) && (operation.patch?.events?.[name] || operation.node?.events?.[name]))
+        .map(operation => operation.patch?.events?.[name] ?? operation.node?.events?.[name])
         .at(-1)
       expect(handlerId, `no ${name} handler on a node with testID "${testID}"`).toBeTruthy()
       receive({ type: 'EVENT', payload: { handlerId, nativeEvent } })
@@ -367,8 +369,12 @@ export async function waitForGeometry(session: NativeSession, count = 1): Promis
       if (message.type !== 'MUTATE')
         continue
       for (const operation of message.payload.operations) {
-        const geometry = operation.patch?.props?.geometry
-        if (operation.op === 'updateNode' && Array.isArray(geometry))
+        const geometry = operation.op === 'createNode'
+          ? operation.node?.props?.geometry
+          : operation.op === 'updateNode'
+            ? operation.patch?.props?.geometry
+            : undefined
+        if (Array.isArray(geometry))
           byNode.set(String(operation.id), geometry)
       }
     }
