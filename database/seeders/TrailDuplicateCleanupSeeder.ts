@@ -1,3 +1,4 @@
+import { safeQuery } from '../../app/Support/safeQuery'
 import { Seeder } from '@stacksjs/database'
 import Activity from '../../app/Models/Activity'
 import Review from '../../app/Models/Review'
@@ -57,7 +58,7 @@ export default class TrailDuplicateCleanupSeeder extends Seeder {
 
     for (const [oldId, newId] of supersededTrailIds) {
       for (const { model, oncePerAthlete } of REFERENCES) {
-        const rows = (await model.where('trail_id', '=', oldId).get().catch(() => [])) as any[]
+        const rows = (await safeQuery(() => model.where('trail_id', '=', oldId).get(), [])) as any[]
 
         for (const row of rows) {
           /*
@@ -69,16 +70,16 @@ export default class TrailDuplicateCleanupSeeder extends Seeder {
            * case, so it goes.
            */
           const duplicate = oncePerAthlete && row.user_id != null
-            ? await model.where('trail_id', '=', newId).where('user_id', '=', row.user_id).first().catch(() => null)
+            ? await safeQuery(() => model.where('trail_id', '=', newId).where('user_id', '=', row.user_id).first(), null)
             : null
 
           if (duplicate) {
-            await model.delete(row.id).catch(() => undefined)
+            await safeQuery(() => model.delete(row.id), undefined)
             discarded += 1
             continue
           }
 
-          await model.forceUpdate(row.id, { trail_id: newId }).catch(() => undefined)
+          await safeQuery(() => model.forceUpdate(row.id, { trail_id: newId }), undefined)
           moved += 1
         }
       }
@@ -86,7 +87,7 @@ export default class TrailDuplicateCleanupSeeder extends Seeder {
       // Belt and braces: never delete a row something still points at. A
       // duplicate in a catalog is untidy; an orphaned activity is broken.
       const stillReferenced = await Promise.all(
-        REFERENCES.map(({ model }) => model.where('trail_id', '=', oldId).first().catch(() => null)),
+        REFERENCES.map(({ model }) => safeQuery(() => model.where('trail_id', '=', oldId).first(), null)),
       )
 
       if (stillReferenced.some(Boolean)) {
@@ -94,7 +95,7 @@ export default class TrailDuplicateCleanupSeeder extends Seeder {
         continue
       }
 
-      await Trail.delete(oldId).catch(() => undefined)
+      await safeQuery(() => Trail.delete(oldId), undefined)
       removed += 1
     }
 

@@ -1,3 +1,4 @@
+import { safeQuery } from '../../app/Support/safeQuery'
 import { Seeder } from '@stacksjs/database'
 import Review from '../../app/Models/Review'
 import User from '../../app/Models/User'
@@ -399,7 +400,7 @@ export default class ReviewSeeder extends Seeder {
   static override order = -70
 
   async run(): Promise<void> {
-    const users = (await User.all().catch(() => [])) as any[]
+    const users = (await safeQuery(() => User.all(), [])) as any[]
     // Only the trails these reviews name — see support/trails.
     const trails = await seededTrails(REVIEWS.map(review => review.trail))
     const byName = new Map(users.map(u => [u.name, u]))
@@ -449,11 +450,10 @@ export default class ReviewSeeder extends Seeder {
         photos: null,
       }
 
-      const existing = await Review
+      const existing = await safeQuery(() => Review
         .where('user_id', '=', author.id)
         .where('trail_id', '=', trail.id)
-        .first()
-        .catch(() => null)
+        .first(), null)
 
       if (existing)
         await Review.forceUpdate(existing.id, payload)

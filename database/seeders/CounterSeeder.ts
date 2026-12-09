@@ -1,3 +1,4 @@
+import { safeQuery } from '../../app/Support/safeQuery'
 import { Seeder } from '@stacksjs/database'
 import { computeCounterFixes } from '../../resources/functions/counters'
 import Activity from '../../app/Models/Activity'
@@ -28,9 +29,9 @@ export default class CounterSeeder extends Seeder {
 
   async run(): Promise<void> {
     const [activities, kudos, reviews] = await Promise.all([
-      Activity.all().catch(() => []),
-      Kudos.all().catch(() => []),
-      Review.all().catch(() => []),
+      safeQuery(() => Activity.all(), []),
+      safeQuery(() => Kudos.all(), []),
+      safeQuery(() => Review.all(), []),
     ])
 
     /*
@@ -51,7 +52,7 @@ export default class CounterSeeder extends Seeder {
       .map(review => review.trail_id)
       .filter((id): id is number => typeof id === 'number')
 
-    const staleCounters = (await Trail.where('review_count', '>', 0).get().catch(() => [])) as any[]
+    const staleCounters = (await safeQuery(() => Trail.where('review_count', '>', 0).get(), [])) as any[]
 
     const reviewed = await trailsByIds(reviewedTrailIds)
     const seen = new Set(reviewed.map(trail => trail.id))

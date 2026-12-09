@@ -1,3 +1,4 @@
+import { safeQuery } from '../../app/Support/safeQuery'
 import { Seeder } from '@stacksjs/database'
 import Challenge from '../../app/Models/Challenge'
 import Territory from '../../app/Models/Territory'
@@ -82,8 +83,8 @@ export default class ChallengeSeeder extends Seeder {
   static override order = -58
 
   async run(): Promise<void> {
-    const users = (await User.all().catch(() => [])) as any[]
-    const territories = (await Territory.all().catch(() => [])) as any[]
+    const users = (await safeQuery(() => User.all(), [])) as any[]
+    const territories = (await safeQuery(() => Territory.all(), [])) as any[]
     const byName = new Map(users.map(u => [u.name, u]))
     const territoryByName = new Map(territories.map(t => [t.name, t]))
     if (!byName.size || !territoryByName.size) {
@@ -115,12 +116,11 @@ export default class ChallengeSeeder extends Seeder {
 
       // One live challenge per (challenger, challenged, territory) — a second
       // one over the same land is the same argument, not a new one.
-      const existing = await Challenge
+      const existing = await safeQuery(() => Challenge
         .where('challenger_id', '=', challenger.id)
         .where('challenged_id', '=', challenged.id)
         .where('territory_id', '=', territory.id)
-        .first()
-        .catch(() => null)
+        .first(), null)
 
       if (existing)
         await Challenge.forceUpdate(existing.id, payload)

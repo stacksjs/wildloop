@@ -1,3 +1,4 @@
+import { safeQuery } from '../../app/Support/safeQuery'
 import { Seeder } from '@stacksjs/database'
 import Activity from '../../app/Models/Activity'
 import ActivityComment from '../../app/Models/ActivityComment'
@@ -48,16 +49,16 @@ export default class UserNotificationSeeder extends Seeder {
   static override order = -54
 
   async run(): Promise<void> {
-    const users = (await User.all().catch(() => [])) as any[]
+    const users = (await safeQuery(() => User.all(), [])) as any[]
     if (!users.length) {
       console.warn('[seed] no users yet; skipping notifications')
       return
     }
 
     const nameById = new Map(users.map(u => [u.id, u.name as string]))
-    const activities = (await Activity.all().catch(() => [])) as any[]
+    const activities = (await safeQuery(() => Activity.all(), [])) as any[]
     const activityById = new Map(activities.map(a => [a.id, a]))
-    const territories = (await Territory.all().catch(() => [])) as any[]
+    const territories = (await safeQuery(() => Territory.all(), [])) as any[]
     const territoryById = new Map(territories.map(t => [t.id, t]))
 
     const emitted: Emitted[] = []
@@ -74,7 +75,7 @@ export default class UserNotificationSeeder extends Seeder {
       candidates.find(value => !!value) ?? new Date().toISOString()
 
     // Kudos → "gave your run kudos", to the athlete who logged it.
-    for (const kudos of (await Kudos.all().catch(() => [])) as any[]) {
+    for (const kudos of (await safeQuery(() => Kudos.all(), [])) as any[]) {
       const activity = activityById.get(kudos.activity_id)
       const recipient = kudos.user_id ?? activity?.user_id
       if (!recipient || recipient === kudos.giver_id)
@@ -91,7 +92,7 @@ export default class UserNotificationSeeder extends Seeder {
     }
 
     // Comments → to the owner of the activity, not to the other commenters.
-    for (const comment of (await ActivityComment.all().catch(() => [])) as any[]) {
+    for (const comment of (await safeQuery(() => ActivityComment.all(), [])) as any[]) {
       const activity = activityById.get(comment.activity_id)
       if (!activity || activity.user_id === comment.user_id)
         continue
@@ -107,7 +108,7 @@ export default class UserNotificationSeeder extends Seeder {
     }
 
     // Follows → to the person being followed.
-    for (const follow of (await Follow.all().catch(() => [])) as any[]) {
+    for (const follow of (await safeQuery(() => Follow.all(), [])) as any[]) {
       emitted.push({
         recipient_id: follow.following_id,
         actor_id: follow.follower_id,
@@ -121,7 +122,7 @@ export default class UserNotificationSeeder extends Seeder {
 
     // Territory events → the two sides of a battle get different news, which
     // is what the separate conquest_* types are for.
-    for (const event of (await TerritoryHistory.all().catch(() => [])) as any[]) {
+    for (const event of (await safeQuery(() => TerritoryHistory.all(), [])) as any[]) {
       const territory = territoryById.get(event.territory_id)
       const territoryName = territory?.name ?? `Territory #${event.territory_id}`
       const actorName = nameById.get(event.user_id) ?? 'An athlete'
@@ -174,7 +175,7 @@ export default class UserNotificationSeeder extends Seeder {
     }
 
     // Challenges → to the athlete being challenged.
-    for (const challenge of (await Challenge.all().catch(() => [])) as any[]) {
+    for (const challenge of (await safeQuery(() => Challenge.all(), [])) as any[]) {
       const actorName = nameById.get(challenge.challenger_id) ?? 'An athlete'
       const territoryName = territoryById.get(challenge.territory_id)?.name ?? 'a territory'
       emitted.push({
@@ -198,13 +199,12 @@ export default class UserNotificationSeeder extends Seeder {
 
       // Keyed on the event it reports: one recipient, one actor, one type, one
       // body. Re-seeding refreshes the row rather than sending it twice.
-      const existing = await UserNotification
+      const existing = await safeQuery(() => UserNotification
         .where('recipient_id', '=', notification.recipient_id)
         .where('actor_id', '=', notification.actor_id)
         .where('type', '=', notification.type)
         .where('body', '=', notification.body)
-        .first()
-        .catch(() => null)
+        .first(), null)
 
       if (existing) {
         await UserNotification.forceUpdate(existing.id, payload)
@@ -216,13 +216,12 @@ export default class UserNotificationSeeder extends Seeder {
       // event being reported has to be written back after it. Without this
       // every notification arrives "just now" and the read/unread split below
       // never has anything old enough to mark read.
-      const created = await UserNotification
+      const created = await safeQuery(() => UserNotification
         .where('recipient_id', '=', notification.recipient_id)
         .where('actor_id', '=', notification.actor_id)
         .where('type', '=', notification.type)
         .where('body', '=', notification.body)
-        .first()
-        .catch(() => null)
+        .first(), null)
       if (created)
         await UserNotification.forceUpdate(created.id, { created_at: notification.created_at })
     }

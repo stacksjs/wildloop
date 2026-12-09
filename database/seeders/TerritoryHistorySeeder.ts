@@ -1,3 +1,4 @@
+import { safeQuery } from '../../app/Support/safeQuery'
 import { Seeder } from '@stacksjs/database'
 import {
   calculatePolygonArea,
@@ -59,7 +60,7 @@ export default class TerritoryHistorySeeder extends Seeder {
   static override order = -78
 
   async run(): Promise<void> {
-    const rows = (await Territory.all().catch(() => [])) as any[]
+    const rows = (await safeQuery(() => Territory.all(), [])) as any[]
     if (!rows.length) {
       console.warn('[seed] no territories; skipping territory history')
       return
@@ -79,7 +80,7 @@ export default class TerritoryHistorySeeder extends Seeder {
 
     const claimedByActivity = new Set(rows.map(row => row.activity_id).filter(Boolean))
 
-    const captured = (await Activity.where('capture_eligible', '=', true).get().catch(() => [])) as any[]
+    const captured = (await safeQuery(() => Activity.where('capture_eligible', '=', true).get(), [])) as any[]
     // Oldest first: a parcel has to be contested before it can be defended,
     // and conquered before the next attacker meets its new owner.
     const attacks = captured
@@ -197,12 +198,11 @@ export default class TerritoryHistorySeeder extends Seeder {
       ...event,
     }
 
-    const existing = await TerritoryHistory
+    const existing = await safeQuery(() => TerritoryHistory
       .where('activity_id', '=', activity.id)
       .where('territory_id', '=', parcel.id)
       .where('event_type', '=', event.event_type as string)
-      .first()
-      .catch(() => null)
+      .first(), null)
 
     if (existing) {
       await TerritoryHistory.forceUpdate(existing.id, payload)
@@ -213,12 +213,11 @@ export default class TerritoryHistorySeeder extends Seeder {
     // `useTimestamps` overwrites `created_at` on INSERT, so the date the
     // battle actually happened has to be written back after it — otherwise
     // every event on the board is stamped with the moment the seeder ran.
-    const created = await TerritoryHistory
+    const created = await safeQuery(() => TerritoryHistory
       .where('activity_id', '=', activity.id)
       .where('territory_id', '=', parcel.id)
       .where('event_type', '=', event.event_type as string)
-      .first()
-      .catch(() => null)
+      .first(), null)
     if (created)
       await TerritoryHistory.forceUpdate(created.id, { created_at: payload.created_at })
   }

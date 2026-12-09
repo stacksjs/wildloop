@@ -1,3 +1,4 @@
+import { safeQuery } from '../../app/Support/safeQuery'
 import { Seeder } from '@stacksjs/database'
 import { haversineDistance } from '../../resources/functions/geo'
 import { parseGpsData } from '../../resources/functions/gpx'
@@ -30,7 +31,7 @@ export default class CustomRouteSeeder extends Seeder {
   static override order = -56
 
   async run(): Promise<void> {
-    const activities = (await Activity.where('capture_eligible', '=', true).get().catch(() => [])) as any[]
+    const activities = (await safeQuery(() => Activity.where('capture_eligible', '=', true).get(), [])) as any[]
     if (!activities.length) {
       console.warn('[seed] no recorded tracks; skipping custom routes')
       return
@@ -67,11 +68,10 @@ export default class CustomRouteSeeder extends Seeder {
 
       // One saved route per athlete per name, so re-seeding refreshes the line
       // instead of filling the page with copies of the same loop.
-      const existing = await CustomRoute
+      const existing = await safeQuery(() => CustomRoute
         .where('user_id', '=', activity.user_id)
         .where('name', '=', name)
-        .first()
-        .catch(() => null)
+        .first(), null)
 
       if (existing)
         await CustomRoute.forceUpdate(existing.id, payload)

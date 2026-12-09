@@ -1,3 +1,4 @@
+import { safeQuery } from '../../app/Support/safeQuery'
 import { Seeder } from '@stacksjs/database'
 import { calculatePerimeter } from '../../resources/functions/geo'
 import Activity from '../../app/Models/Activity'
@@ -213,7 +214,7 @@ export default class ActivitySeeder extends Seeder {
   static override order = -85
 
   async run(): Promise<void> {
-    const users = await User.all().catch(() => [])
+    const users = await safeQuery(() => User.all(), [])
     const byName = new Map((users as any[]).map(u => [u.name, u]))
     if (byName.size === 0) {
       console.warn('[seed] no users yet; skipping activities')
@@ -286,11 +287,10 @@ export default class ActivitySeeder extends Seeder {
 
         // Idempotent per athlete + note, so re-seeding refreshes the dates
         // rather than stacking another copy of the same run onto the feed.
-        const existing = await Activity
+        const existing = await safeQuery(() => Activity
           .where('user_id', '=', user.id)
           .where('notes', '=', session.notes)
-          .first()
-          .catch(() => null)
+          .first(), null)
 
         const payload = {
           user_id: user.id,
@@ -331,11 +331,10 @@ export default class ActivitySeeder extends Seeder {
           // in the payload, so a freshly seeded database had every run dated
           // to the second the seeder ran. It has to be written back after the
           // insert — the update path above already honours it.
-          const created = await Activity
+          const created = await safeQuery(() => Activity
             .where('user_id', '=', user.id)
             .where('notes', '=', session.notes)
-            .first()
-            .catch(() => null)
+            .first(), null)
           if (created)
             await Activity.forceUpdate(created.id, { created_at: completedAt })
         }

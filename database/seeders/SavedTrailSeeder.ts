@@ -1,3 +1,4 @@
+import { safeQuery } from '../../app/Support/safeQuery'
 import { Seeder } from '@stacksjs/database'
 import Activity from '../../app/Models/Activity'
 import SavedTrail from '../../app/Models/SavedTrail'
@@ -57,7 +58,7 @@ export default class SavedTrailSeeder extends Seeder {
   static override order = -60
 
   async run(): Promise<void> {
-    const users = (await User.all().catch(() => [])) as any[]
+    const users = (await safeQuery(() => User.all(), [])) as any[]
     // Only the trails these bookmarks name — see support/trails.
     const trails = await seededTrails(
       Object.values(SAVED).flat().map(bookmark => bookmark.trail),
@@ -85,7 +86,7 @@ export default class SavedTrailSeeder extends Seeder {
       return
     }
 
-    const activities = (await Activity.all().catch(() => [])) as any[]
+    const activities = (await safeQuery(() => Activity.all(), [])) as any[]
     const visited = new Set(activities
       .filter(a => a.trail_id != null)
       .map(a => `${a.user_id}:${a.trail_id}`))
@@ -112,11 +113,10 @@ export default class SavedTrailSeeder extends Seeder {
           has_visited: hasVisited,
         }
 
-        const existing = await SavedTrail
+        const existing = await safeQuery(() => SavedTrail
           .where('user_id', '=', user.id)
           .where('trail_id', '=', trail.id)
-          .first()
-          .catch(() => null)
+          .first(), null)
 
         if (existing)
           await SavedTrail.forceUpdate(existing.id, payload)

@@ -1,3 +1,4 @@
+import { safeQuery } from '../../app/Support/safeQuery'
 import { Seeder } from '@stacksjs/database'
 import { db } from '@stacksjs/orm'
 import Trail from '../../app/Models/Trail'
@@ -837,17 +838,16 @@ function richest(candidates: any[]): any | null {
 async function findIngestedTrail(seed: SeedTrail): Promise<any | null> {
   const osmId = seed.source === 'osm' ? ingestOsmId(seed.sourceId) : null
   if (osmId) {
-    const byOsmId = await Trail.where('source_id', '=', osmId).first().catch(() => null)
+    const byOsmId = await safeQuery(() => Trail.where('source_id', '=', osmId).first(), null)
     if (byOsmId)
       return byOsmId
   }
 
-  const sameName = await Trail
+  const sameName = await safeQuery(() => Trail
     .where('name', '=', seed.name)
     .where('state', '=', seed.state)
     .where('source_id', '!=', seed.sourceId)
-    .get()
-    .catch(() => [])
+    .get(), [])
 
   const exact = richest(sameName as any[])
   if (exact)
@@ -875,15 +875,14 @@ async function findIngestedTrail(seed: SeedTrail): Promise<any | null> {
   const slack = SAME_TRAIL_METRES / 111_320
   const lngSlack = slack / Math.max(0.15, Math.cos((seed.latitude * Math.PI) / 180))
 
-  const overlapping = (await Trail
+  const overlapping = (await safeQuery(() => Trail
     .where('state', '=', seed.state)
     .where('source_id', '!=', seed.sourceId)
     .where('min_lat', '<=', seed.latitude + slack)
     .where('max_lat', '>=', seed.latitude - slack)
     .where('min_lng', '<=', seed.longitude + lngSlack)
     .where('max_lng', '>=', seed.longitude - lngSlack)
-    .get()
-    .catch(() => [])) as any[]
+    .get(), [])) as any[]
 
   const seedName = foldName(seed.name)
   const near = overlapping.filter((row) => {
@@ -955,11 +954,10 @@ export default class TrailSeeder extends Seeder {
 
       // (source, source_id) is the ingest's own unique index, so re-seeding
       // refreshes the row the same way a re-sync would.
-      const existing = await Trail
+      const existing = await safeQuery(() => Trail
         .where('source', '=', seed.source)
         .where('source_id', '=', seed.sourceId)
-        .first()
-        .catch(() => null)
+        .first(), null)
 
       /*
        * The catalog's own row always wins, including over this seeder's.

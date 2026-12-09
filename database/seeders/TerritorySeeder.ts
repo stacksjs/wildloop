@@ -1,3 +1,4 @@
+import { safeQuery } from '../../app/Support/safeQuery'
 import { Seeder } from '@stacksjs/database'
 import {
   calculatePerimeter,
@@ -61,7 +62,7 @@ export default class TerritorySeeder extends Seeder {
   static override order = -80
 
   async run(): Promise<void> {
-    const captured = await Activity.where('capture_eligible', '=', true).get().catch(() => [])
+    const captured = await safeQuery(() => Activity.where('capture_eligible', '=', true).get(), [])
     if (!(captured as any[])?.length) {
       console.warn('[seed] no capture-eligible activities; skipping territories')
       return
@@ -76,7 +77,7 @@ export default class TerritorySeeder extends Seeder {
     // The live board, kept in step as claims land so a run is measured against
     // everything claimed before it, not just what was in the table on entry.
     const live: Array<{ id: number, coordinates: Array<{ lat: number, lng: number }> }> = []
-    for (const row of (await Territory.all().catch(() => [])) as any[]) {
+    for (const row of (await safeQuery(() => Territory.all(), [])) as any[]) {
       if (!['active', 'contested'].includes(row.status) || !row.polygon_data)
         continue
       live.push({ id: row.id, coordinates: geoJsonToCoordinates(row.polygon_data) })
@@ -123,7 +124,7 @@ export default class TerritorySeeder extends Seeder {
         // Except when it is this run's own parcel from a previous seeding: the
         // claim is idempotent, so re-seeding has to refresh it rather than
         // mistake it for an attack on itself.
-        const own = await Territory.where('activity_id', '=', activity.id).first().catch(() => null)
+        const own = await safeQuery(() => Territory.where('activity_id', '=', activity.id).first(), null)
         if (!own || own.id !== overlapped.id)
           continue
       }
@@ -168,11 +169,11 @@ export default class TerritorySeeder extends Seeder {
       // One territory per activity is the engine's own idempotency rule (it
       // refuses a second claim from the same run), so re-seeding refreshes the
       // parcel rather than laying a duplicate over the top of it.
-      const existing = await Territory.where('activity_id', '=', activity.id).first().catch(() => null)
+      const existing = await safeQuery(() => Territory.where('activity_id', '=', activity.id).first(), null)
       const territoryId = existing
         ? (await Territory.forceUpdate(existing.id, payload), existing.id)
         : (await Territory.forceCreate(payload),
-          (await Territory.where('activity_id', '=', activity.id).first().catch(() => null))?.id)
+          (await safeQuery(() => Territory.where('activity_id', '=', activity.id).first(), null))?.id)
 
       if (!territoryId)
         continue
@@ -180,11 +181,10 @@ export default class TerritorySeeder extends Seeder {
       if (!live.some(parcel => parcel.id === territoryId))
         live.push({ id: territoryId, coordinates: simplified })
 
-      const claim = await TerritoryHistory
+      const claim = await safeQuery(() => TerritoryHistory
         .where('activity_id', '=', activity.id)
         .where('event_type', '=', 'claimed')
-        .first()
-        .catch(() => null)
+        .first(), null)
 
       const history = {
         territory_id: territoryId,
@@ -206,11 +206,10 @@ export default class TerritorySeeder extends Seeder {
         await TerritoryHistory.forceCreate(history)
         // `useTimestamps` overwrites `created_at` on INSERT, so the date the
         // claim actually happened has to be written back after it.
-        const created = await TerritoryHistory
+        const created = await safeQuery(() => TerritoryHistory
           .where('activity_id', '=', activity.id)
           .where('event_type', '=', 'claimed')
-          .first()
-          .catch(() => null)
+          .first(), null)
         if (created)
           await TerritoryHistory.forceUpdate(created.id, { created_at: claimedAt })
       }

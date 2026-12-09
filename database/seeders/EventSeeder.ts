@@ -1,3 +1,4 @@
+import { safeQuery } from '../../app/Support/safeQuery'
 import { Seeder } from '@stacksjs/database'
 import Club from '../../app/Models/Club'
 import Event from '../../app/Models/Event'
@@ -109,14 +110,14 @@ export default class EventSeeder extends Seeder {
   static override order = -80
 
   async run(): Promise<void> {
-    const users = await User.all().catch(() => [])
+    const users = await safeQuery(() => User.all(), [])
     const byName = new Map((users as any[]).map(u => [u.name, u]))
     if (byName.size === 0) {
       console.warn('[seed] no users yet; skipping events')
       return
     }
 
-    const club = await Club.where('name', '=', 'Rappid Run').first().catch(() => null)
+    const club = await safeQuery(() => Club.where('name', '=', 'Rappid Run').first(), null)
     const now = Date.now()
 
     for (const seed of EVENTS) {
@@ -125,7 +126,7 @@ export default class EventSeeder extends Seeder {
 
       // Idempotent by name, so re-seeding refreshes the clock rather than
       // stacking another copy of the same race onto the calendar.
-      const existing = await Event.where('name', '=', seed.name).first().catch(() => null)
+      const existing = await safeQuery(() => Event.where('name', '=', seed.name).first(), null)
 
       const payload = {
         host_id: host.id,
@@ -165,11 +166,10 @@ export default class EventSeeder extends Seeder {
         if (!user)
           continue
 
-        const entrant = await EventEntrant
+        const entrant = await safeQuery(() => EventEntrant
           .where('event_id', '=', event.id)
           .where('user_id', '=', user.id)
-          .first()
-          .catch(() => null)
+          .first(), null)
 
         const leaderYards = Math.max(...Object.values(seed.entrants))
 

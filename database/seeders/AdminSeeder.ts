@@ -1,3 +1,4 @@
+import { safeQuery } from '../../app/Support/safeQuery'
 import { Seeder } from '@stacksjs/database'
 import { SEED_PASSWORD } from './UserSeeder'
 import User from '../../app/Models/User'
@@ -67,7 +68,7 @@ export default class AdminSeeder extends Seeder {
     if (!await Rbac.findRole('paid'))
       await Rbac.createRole('paid', 'web', 'A Wildloop member with an active paid plan.')
 
-    const existing = await User.where('email', '=', ADMIN_EMAIL).first().catch(() => null)
+    const existing = await safeQuery(() => User.where('email', '=', ADMIN_EMAIL).first(), null)
     // An existing admin keeps its password; see UserSeeder for why a deploy
     // no longer resets it.
     const admin = existing
@@ -86,9 +87,9 @@ export default class AdminSeeder extends Seeder {
     // The admin is a real account, so it needs the stats row every athlete has
     // — /profile and the athlete directory both read through it, and a missing
     // row rendered the dashboard owner as an athlete with no history at all.
-    const stats = await UserStat.where('user_id', '=', admin.id).first().catch(() => null)
+    const stats = await safeQuery(() => UserStat.where('user_id', '=', admin.id).first(), null)
     if (!stats) {
-      await UserStat.forceCreate({
+      await safeQuery(() => UserStat.forceCreate({
         user_id: admin.id,
         total_distance: 0,
         total_elevation: 0,
@@ -98,16 +99,16 @@ export default class AdminSeeder extends Seeder {
         longest_streak: 0,
         total_kudos_received: 0,
         total_kudos_given: 0,
-        weekly_rank: 0,
+        weekly_rank: 1,
         total_time: '0',
-      }).catch(() => null)
+      }), null)
     }
 
     const promote = [admin.email, ...ADMIN_ATHLETE_EMAILS]
     for (const email of promote) {
       const user = email === admin.email
         ? admin
-        : await User.where('email', '=', email).first().catch(() => null)
+        : await safeQuery(() => User.where('email', '=', email).first(), null)
       if (!user?.id)
         continue
 
@@ -122,7 +123,7 @@ export default class AdminSeeder extends Seeder {
       { email: PAID_EMAIL, roles: ['client', 'paid'] },
     ]
     for (const assignment of roleAssignments) {
-      const user = await User.where('email', '=', assignment.email).first().catch(() => null)
+      const user = await safeQuery(() => User.where('email', '=', assignment.email).first(), null)
       if (!user?.id)
         continue
 

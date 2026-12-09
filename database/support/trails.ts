@@ -1,3 +1,4 @@
+import { safeQuery } from '../../app/Support/safeQuery'
 import Trail from '../../app/Models/Trail'
 import { trailIdBySeedSourceId } from '../seeders/TrailSeeder'
 
@@ -41,7 +42,7 @@ export async function trailsByIds(ids: Array<number | null | undefined>): Promis
 
   const rows: any[] = []
   for (const batch of chunked(unique))
-    rows.push(...((await Trail.whereIn('id', batch).get().catch(() => [])) as any[]))
+    rows.push(...((await safeQuery(() => Trail.whereIn('id', batch).get(), [])) as any[]))
 
   return rows
 }
@@ -71,7 +72,7 @@ export async function seededTrails(sourceIds: string[]): Promise<any[]> {
 
   const bySourceId: any[] = []
   for (const batch of chunked(missing))
-    bySourceId.push(...((await Trail.whereIn('source_id', batch).get().catch(() => [])) as any[]))
+    bySourceId.push(...((await safeQuery(() => Trail.whereIn('source_id', batch).get(), [])) as any[]))
 
   const seen = new Set(byId.map(trail => trail.id))
   return [...byId, ...bySourceId.filter(trail => !seen.has(trail.id))]

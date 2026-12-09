@@ -1,3 +1,4 @@
+import { safeQuery } from '../../app/Support/safeQuery'
 import { Seeder } from '@stacksjs/database'
 import { computeTerritoryRankAssignments } from '../../resources/functions/ranks'
 import { XP_REWARDS } from '../../resources/functions/xp'
@@ -37,14 +38,14 @@ export default class TerritoryStatsSeeder extends Seeder {
   static override order = -76
 
   async run(): Promise<void> {
-    const users = (await User.all().catch(() => [])) as any[]
+    const users = (await safeQuery(() => User.all(), [])) as any[]
     if (!users.length) {
       console.warn('[seed] no users; skipping territory stats')
       return
     }
 
-    const territories = (await Territory.all().catch(() => [])) as any[]
-    const history = (await TerritoryHistory.all().catch(() => [])) as any[]
+    const territories = (await safeQuery(() => Territory.all(), [])) as any[]
+    const history = (await safeQuery(() => TerritoryHistory.all(), [])) as any[]
     const now = Date.now()
 
     for (const user of users) {
@@ -86,7 +87,7 @@ export default class TerritoryStatsSeeder extends Seeder {
 
       // One row per user is the table's own unique index, so re-seeding
       // refreshes the standing rather than adding a second one.
-      const existing = await TerritoryStats.where('user_id', '=', user.id).first().catch(() => null)
+      const existing = await safeQuery(() => TerritoryStats.where('user_id', '=', user.id).first(), null)
       if (existing)
         await TerritoryStats.forceUpdate(existing.id, payload)
       else
@@ -96,7 +97,7 @@ export default class TerritoryStatsSeeder extends Seeder {
     // Ranks are ordinal over the whole field, so they can only be assigned
     // once every row is written. This is the same call the ranking action and
     // `buddy territory:ranks` make.
-    const stats = (await TerritoryStats.all().catch(() => [])) as any[]
+    const stats = (await safeQuery(() => TerritoryStats.all(), [])) as any[]
     const gains = history.filter(h => h.event_type === 'claimed' || h.event_type === 'conquered')
     for (const assignment of computeTerritoryRankAssignments(stats, gains)) {
       await TerritoryStats.forceUpdate(assignment.id, {

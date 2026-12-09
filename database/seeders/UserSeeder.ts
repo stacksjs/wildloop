@@ -1,3 +1,4 @@
+import { safeQuery } from '../../app/Support/safeQuery'
 import { Seeder } from '@stacksjs/database'
 import User from '../../app/Models/User'
 import UserStat from '../../app/Models/UserStats'
@@ -168,7 +169,7 @@ export default class UserSeeder extends Seeder {
     for (const seed of USERS) {
       // Idempotent by email: re-seeding updates in place rather than filling
       // the athlete directory with duplicates of the same five people.
-      const existing = await User.where('email', '=', seed.email).first().catch(() => null)
+      const existing = await safeQuery(() => User.where('email', '=', seed.email).first(), null)
 
       // An existing account keeps its password. Resetting it on every deploy
       // put a published password back on production each release, and since
@@ -186,19 +187,19 @@ export default class UserSeeder extends Seeder {
       if (!user?.id)
         continue
 
-      const stats = await UserStat.where('user_id', '=', user.id).first().catch(() => null)
-      const payload = { ...seed.stats, user_id: user.id, weekly_rank: 0, total_time: '0' }
+      const stats = await safeQuery(() => UserStat.where('user_id', '=', user.id).first(), null)
+      const payload = { ...seed.stats, user_id: user.id, weekly_rank: 1, total_time: '0' }
 
       if (stats)
         await UserStat.update(stats.id, payload)
       else
-        await UserStat.forceCreate(payload).catch(() => null)
+        await safeQuery(() => UserStat.forceCreate(payload), null)
     }
 
     // Ranks come from the seeded distances rather than being written by hand,
     // so they cannot drift out of agreement with the numbers above.
-    const ranked = await UserStat.orderBy('total_distance', 'desc').get().catch(() => [])
+    const ranked = await safeQuery(() => UserStat.orderBy('total_distance', 'desc').get(), [])
     for (const [index, row] of (ranked as any[]).entries())
-      await UserStat.update(row.id, { weekly_rank: index + 1 }).catch(() => null)
+      await safeQuery(() => UserStat.update(row.id, { weekly_rank: index + 1 }), null)
   }
 }

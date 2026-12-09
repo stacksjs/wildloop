@@ -1,3 +1,4 @@
+import { safeQuery } from '../../app/Support/safeQuery'
 import { Seeder } from '@stacksjs/database'
 import Follow from '../../app/Models/Follow'
 import User from '../../app/Models/User'
@@ -34,7 +35,7 @@ export default class FollowSeeder extends Seeder {
   static override order = -66
 
   async run(): Promise<void> {
-    const users = (await User.all().catch(() => [])) as any[]
+    const users = (await safeQuery(() => User.all(), [])) as any[]
     const byName = new Map(users.map(u => [u.name, u]))
     if (!byName.size) {
       console.warn('[seed] no users yet; skipping follows')
@@ -51,11 +52,10 @@ export default class FollowSeeder extends Seeder {
         if (!following || following.id === follower.id)
           continue
 
-        const existing = await Follow
+        const existing = await safeQuery(() => Follow
           .where('follower_id', '=', follower.id)
           .where('following_id', '=', following.id)
-          .first()
-          .catch(() => null)
+          .first(), null)
 
         if (!existing)
           await Follow.forceCreate({ follower_id: follower.id, following_id: following.id })

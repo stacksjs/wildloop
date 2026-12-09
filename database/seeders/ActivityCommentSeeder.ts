@@ -1,3 +1,4 @@
+import { safeQuery } from '../../app/Support/safeQuery'
 import { Seeder } from '@stacksjs/database'
 import Activity from '../../app/Models/Activity'
 import ActivityComment from '../../app/Models/ActivityComment'
@@ -84,7 +85,7 @@ export default class ActivityCommentSeeder extends Seeder {
   static override order = -62
 
   async run(): Promise<void> {
-    const users = (await User.all().catch(() => [])) as any[]
+    const users = (await safeQuery(() => User.all(), [])) as any[]
     const byName = new Map(users.map(u => [u.name, u]))
     if (!byName.size) {
       console.warn('[seed] no users yet; skipping comments')
@@ -93,18 +94,17 @@ export default class ActivityCommentSeeder extends Seeder {
 
     for (const seed of COMMENTS) {
       const author = byName.get(seed.author)
-      const activity = await Activity.where('notes', '=', seed.activity).first().catch(() => null)
+      const activity = await safeQuery(() => Activity.where('notes', '=', seed.activity).first(), null)
       if (!author || !activity) {
         console.warn(`[seed] comment by ${seed.author} has no author or activity; skipping`)
         continue
       }
 
-      const existing = await ActivityComment
+      const existing = await safeQuery(() => ActivityComment
         .where('activity_id', '=', activity.id)
         .where('user_id', '=', author.id)
         .where('body', '=', seed.body)
-        .first()
-        .catch(() => null)
+        .first(), null)
 
       if (!existing) {
         await ActivityComment.forceCreate({

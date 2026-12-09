@@ -1,3 +1,4 @@
+import { safeQuery } from '../../app/Support/safeQuery'
 import { Seeder } from '@stacksjs/database'
 import Activity from '../../app/Models/Activity'
 import Follow from '../../app/Models/Follow'
@@ -28,13 +29,13 @@ export default class KudosSeeder extends Seeder {
   static override order = -64
 
   async run(): Promise<void> {
-    const follows = (await Follow.all().catch(() => [])) as any[]
+    const follows = (await safeQuery(() => Follow.all(), [])) as any[]
     if (!follows.length) {
       console.warn('[seed] no follows yet; skipping kudos')
       return
     }
 
-    const activities = (await Activity.all().catch(() => [])) as any[]
+    const activities = (await safeQuery(() => Activity.all(), [])) as any[]
     const byUser = new Map<number, any[]>()
     for (const activity of activities) {
       // A private activity is not on anybody else's feed, so it cannot collect
@@ -48,11 +49,10 @@ export default class KudosSeeder extends Seeder {
 
     for (const follow of follows) {
       for (const activity of byUser.get(follow.following_id) ?? []) {
-        const existing = await Kudos
+        const existing = await safeQuery(() => Kudos
           .where('giver_id', '=', follow.follower_id)
           .where('activity_id', '=', activity.id)
-          .first()
-          .catch(() => null)
+          .first(), null)
 
         if (existing)
           continue

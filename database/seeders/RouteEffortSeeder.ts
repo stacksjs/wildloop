@@ -1,3 +1,4 @@
+import { safeQuery } from '../../app/Support/safeQuery'
 import { Seeder } from '@stacksjs/database'
 import RouteEffort from '../../app/Models/RouteEffort'
 import Trail from '../../app/Models/Trail'
@@ -318,10 +319,10 @@ export default class RouteEffortSeeder extends Seeder {
   static override tags = ['deploy']
 
   async run(): Promise<void> {
-    const users = (await User.all().catch(() => [])) as any[]
+    const users = (await safeQuery(() => User.all(), [])) as any[]
     const byName = new Map(users.map(user => [user.name, user]))
 
-    const trails = await seededTrails(ROUTE_SOURCE_IDS).catch(() => [] as any[])
+    const trails = await safeQuery(() => seededTrails(ROUTE_SOURCE_IDS), [] as any[])
     const bySourceId = new Map(trails.map(trail => [trail.source_id, trail]))
     const byTrailName = new Map(trails.map(trail => [trail.name, trail]))
 
@@ -330,7 +331,7 @@ export default class RouteEffortSeeder extends Seeder {
     for (const name of ROUTE_NAMES) {
       if (byTrailName.has(name))
         continue
-      const found = await Trail.where('name', '=', name).first().catch(() => null)
+      const found = await safeQuery(() => Trail.where('name', '=', name).first(), null)
       if (found)
         byTrailName.set(name, found)
     }
@@ -422,14 +423,13 @@ export default class RouteEffortSeeder extends Seeder {
       // route in two categories — and keying on it meant a corrected fixture
       // (Kim was filed under Women's) left the wrong row on the board beside
       // a new right one. Matching without it updates the row in place.
-      const existing = await RouteEffort
+      const existing = await safeQuery(() => RouteEffort
         .where('trail_id', '=', trail.id)
         .where('user_id', '=', athlete.id)
         .where('style', '=', payload.style)
         .where('direction', '=', payload.direction)
         .where('status', '=', payload.status)
-        .first()
-        .catch(() => null)
+        .first(), null)
 
       if (existing)
         await RouteEffort.forceUpdate(existing.id, payload)

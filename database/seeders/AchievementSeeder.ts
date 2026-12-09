@@ -1,3 +1,4 @@
+import { safeQuery } from '../../app/Support/safeQuery'
 import { Seeder } from '@stacksjs/database'
 import {
   achievementMetricValues,
@@ -313,7 +314,7 @@ export default class AchievementSeeder extends Seeder {
 
       // Idempotent by name: re-seeding retargets a badge rather than adding a
       // second copy of it to everybody's wall.
-      const existing = await Achievement.where('name', '=', seed.name).first().catch(() => null)
+      const existing = await safeQuery(() => Achievement.where('name', '=', seed.name).first(), null)
       if (existing)
         await Achievement.forceUpdate(existing.id, payload)
       else
@@ -334,22 +335,22 @@ export default class AchievementSeeder extends Seeder {
    * from the moment of seeding would bury the ones NotificationSeeder writes.
    */
   private async evaluateProgress(): Promise<void> {
-    const definitions = (await Achievement.all().catch(() => [])) as any[]
-    const users = (await User.all().catch(() => [])) as any[]
+    const definitions = (await safeQuery(() => Achievement.all(), [])) as any[]
+    const users = (await safeQuery(() => User.all(), [])) as any[]
     if (!definitions.length || !users.length)
       return
 
     for (const user of users) {
-      const activities = (await Activity.where('user_id', '=', user.id).get().catch(() => [])) as any[]
-      const kudosGiven = (await Kudos.where('giver_id', '=', user.id).get().catch(() => [])) as any[]
-      const stats = await TerritoryStats.where('user_id', '=', user.id).first().catch(() => null)
+      const activities = (await safeQuery(() => Activity.where('user_id', '=', user.id).get(), [])) as any[]
+      const kudosGiven = (await safeQuery(() => Kudos.where('giver_id', '=', user.id).get(), [])) as any[]
+      const stats = await safeQuery(() => TerritoryStats.where('user_id', '=', user.id).first(), null)
 
       const entries = computeAchievementProgress(
         definitions,
         achievementMetricValues({ activities, kudosGiven, stats }),
       )
 
-      const existing = (await UserAchievement.where('user_id', '=', user.id).get().catch(() => [])) as any[]
+      const existing = (await safeQuery(() => UserAchievement.where('user_id', '=', user.id).get(), [])) as any[]
       const byAchievement = new Map(existing.map(row => [row.achievement_id, row]))
 
       for (const entry of entries) {

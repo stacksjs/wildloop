@@ -1,3 +1,4 @@
+import { safeQuery } from '../../app/Support/safeQuery'
 import { Seeder } from '@stacksjs/database'
 import Club from '../../app/Models/Club'
 import ClubMember from '../../app/Models/ClubMember'
@@ -174,7 +175,7 @@ export default class ClubSeeder extends Seeder {
     const emails = [...new Set(CLUBS.flatMap(club => club.roster))]
     const byEmail = new Map<string, { id: number }>()
     for (const email of emails) {
-      const user = await User.where('email', '=', email).first().catch(() => null)
+      const user = await safeQuery(() => User.where('email', '=', email).first(), null)
       if (user?.id)
         byEmail.set(email, user)
     }
@@ -187,7 +188,7 @@ export default class ClubSeeder extends Seeder {
      * separates "a row this seeder wrote and may rewrite" from "a person who
      * joined a club", and the reconcile below turns on exactly that.
      */
-    const seedUsers = (await User.all().catch(() => [])) as any[]
+    const seedUsers = (await safeQuery(() => User.all(), [])) as any[]
     const seedUserIds = new Set(
       seedUsers
         .filter(user => typeof user.email === 'string' && user.email.endsWith('@wildloop.test'))
@@ -197,7 +198,7 @@ export default class ClubSeeder extends Seeder {
     // Every club needs an owner. `static order` above guarantees UserSeeder
     // has already run, so fall back to the lowest id rather than inventing an
     // account: on a fresh database that is the first seeded athlete.
-    const fallbackOwner = await User.orderBy('id', 'asc').first().catch(() => null)
+    const fallbackOwner = await safeQuery(() => User.orderBy('id', 'asc').first(), null)
     if (!fallbackOwner) {
       console.warn('[seed] no users yet; skipping clubs')
       return
@@ -207,7 +208,7 @@ export default class ClubSeeder extends Seeder {
       const roster = seed.roster.map(email => byEmail.get(email)).filter(Boolean) as { id: number }[]
       const owner = roster[0] ?? fallbackOwner
 
-      const existing = await Club.where('name', '=', seed.name).first().catch(() => null)
+      const existing = await safeQuery(() => Club.where('name', '=', seed.name).first(), null)
 
       // Whether this club is one the seeder may rearrange people in.
       //
@@ -262,7 +263,7 @@ export default class ClubSeeder extends Seeder {
         index === 0 ? 'owner' as const : 'member' as const,
       ]))
 
-      const current = (await ClubMember.where('club_id', '=', club.id).get().catch(() => [])) as any[]
+      const current = (await safeQuery(() => ClubMember.where('club_id', '=', club.id).get(), [])) as any[]
 
       for (const row of current) {
         const role = wanted.get(row.user_id)
@@ -271,22 +272,22 @@ export default class ClubSeeder extends Seeder {
           // Only a seeded account is ever removed. Anybody else joined this
           // club for real, and a seeder is not entitled to an opinion on that.
           if (seedUserIds.has(row.user_id))
-            await ClubMember.delete(row.id).catch(() => undefined)
+            await safeQuery(() => ClubMember.delete(row.id), undefined)
           continue
         }
 
         if (row.role !== role)
-          await ClubMember.update(row.id, { role }).catch(() => undefined)
+          await safeQuery(() => ClubMember.update(row.id, { role }), undefined)
 
         wanted.delete(row.user_id)
       }
 
       for (const [userId, role] of wanted) {
-        await ClubMember.forceCreate({
+        await safeQuery(() => ClubMember.forceCreate({
           club_id: club.id,
           user_id: userId,
           role,
-        }).catch(() => undefined)
+        }), undefined)
       }
     }
   }
