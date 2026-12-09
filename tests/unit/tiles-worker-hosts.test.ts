@@ -5,7 +5,7 @@ const tiles = (tsCloud as any).infrastructure.workers.tiles
 
 describe('the tiles Worker hostnames', () => {
   it('serves tiles.wildloop.org and tiles.mapshq.org from the one Worker', () => {
-    expect(tiles.name).toBe('wildloop-tiles')
+    expect(tiles.name).toBe('mapshq-tiles')
     expect(tiles.customDomains).toEqual(['tiles.wildloop.org', 'tiles.mapshq.org'])
   })
 

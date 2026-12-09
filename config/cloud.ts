@@ -643,7 +643,7 @@ export const tsCloud: TsCloudConfig = {
      */
     workers: {
       tiles: {
-        name: 'wildloop-tiles',
+        name: 'mapshq-tiles',
         entry: 'cloud/workers/tiles.ts',
         bindings: {
           r2Buckets: { TILES: 'wildloop-tiles' },

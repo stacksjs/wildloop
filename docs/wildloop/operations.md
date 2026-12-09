@@ -115,7 +115,7 @@ and 100,000 track points.
 ## Map tiles
 
 The planet basemap is one PMTiles archive in the `wildloop-tiles` R2 bucket,
-served by the `wildloop-tiles` Worker (`cloud/workers/tiles.ts`, declared under
+served by the `mapshq-tiles` Worker (`cloud/workers/tiles.ts`, declared under
 `infrastructure.workers.tiles` in `config/cloud.ts`). `.github/workflows/tiles.yml`
 rebuilds it weekly on an EC2 machine that `scripts/tiles/build-planet.ts` rents
 for the job, and an hourly `check` finishes whatever is in flight. The build
