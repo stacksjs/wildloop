@@ -193,5 +193,22 @@ describe('the pipeline wiring', () => {
     expect(launcher.indexOf('await record(\'RUNNING\'')).toBeLessThan(launcher.indexOf('setsid nohup ./remote-build.sh'))
     expect(launcher).toContain('_builds/latest.json')
     expect(launcher).toContain('assessTiles(')
+    expect(launcher).toContain('https://tiles.mapshq.org')
+    expect(launcher).toContain('probeMapsHqTilesHost()')
+  })
+
+  it('alerts when the tiles.mapshq.org host probe fails and stays green when it passes (#1019)', () => {
+    const base = {
+      latest: { version: '20261207', status: { state: 'DONE' as const, version: '20261207', line: 'ok', updatedAt: '2026-12-07T10:00:00Z' } },
+      published: { version: '20261207' },
+      now: Date.parse('2026-12-09T10:00:00Z'),
+    }
+    expect(assessTiles({ ...base, mapshqHost: { ok: true } }).ok).toBe(true)
+
+    const failed = assessTiles({ ...base, mapshqHost: { ok: false, detail: 'HTTP 502' } })
+    expect(failed.ok).toBe(false)
+    expect(failed.problems.map(p => p.kind)).toContain('host')
+    expect(failed.alert?.title).toBe('Tiles: tiles.mapshq.org is unhealthy')
+    expect(failed.alert?.body).toContain('HTTP 502')
   })
 })

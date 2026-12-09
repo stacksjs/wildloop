@@ -57,6 +57,7 @@ import { repoTsMapsVersion } from './versions'
 const ROOT = join(import.meta.dir, '../..')
 const BUCKET = 'wildloop-tiles'
 const PUBLIC_URL = 'https://tiles.wildloop.org'
+const MAPSHQ_PUBLIC_URL = 'https://tiles.mapshq.org'
 const ROLE = 'tiles-build'
 const REGION = 'us-west-2'
 /** Canonical's current Ubuntu 24.04 for Graviton, published as an SSM parameter. */
@@ -348,6 +349,36 @@ async function deleteLeftoverGroups(): Promise<void> {
   }
 }
 
+/**
+ * Probe the MapsHQ hostname on the shared tiles Worker (#1019).
+ * With `MAPSHQ_TILES_PROBE_KEY`, expects 200 TileJSON referencing `tiles.mapshq.org`;
+ * keyless, expects the Worker's 401 `missing_key` refusal (proving DNS, TLS and Worker health).
+ */
+async function probeMapsHqTilesHost(): Promise<{ ok: boolean, detail?: string }> {
+  const key = process.env.MAPSHQ_TILES_PROBE_KEY?.trim()
+  const qs = key ? `?key=${encodeURIComponent(key)}&_=${Date.now()}` : `?_=${Date.now()}`
+  try {
+    const response = await fetch(`${MAPSHQ_PUBLIC_URL}/tiles.json${qs}`, {
+      headers: { 'cache-control': 'no-cache' },
+    })
+    if (key) {
+      if (!response.ok)
+        return { ok: false, detail: `HTTP ${response.status} (expected 200 with probe key)` }
+      const body = await response.json() as { tiles?: string[] }
+      const hasMapsHqTileUrl = Array.isArray(body.tiles) && body.tiles.some(url => url.startsWith(`${MAPSHQ_PUBLIC_URL}/`))
+      if (!hasMapsHqTileUrl)
+        return { ok: false, detail: 'TileJSON tiles URLs do not reference tiles.mapshq.org' }
+      return { ok: true }
+    }
+    if (response.status === 401)
+      return { ok: true }
+    return { ok: false, detail: `HTTP ${response.status} (expected 401 missing_key when keyless)` }
+  }
+  catch (error) {
+    return { ok: false, detail: error instanceof Error ? error.message : String(error) }
+  }
+}
+
 /** Returns false when a build failed, went silent or the map is stale, so CI goes red. */
 async function check(): Promise<boolean> {
   const machines = await buildMachines()
@@ -390,6 +421,7 @@ async function check(): Promise<boolean> {
   const health = assessTiles({
     latest: latestVersion ? { version: latestVersion, status: await readStatus(latestVersion) } : null,
     published: await readPublic<{ version?: string }>('tiles.json'),
+    mapshqHost: await probeMapsHqTilesHost(),
     now: Date.now(),
     reaped,
   })

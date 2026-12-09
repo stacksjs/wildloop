@@ -38,10 +38,12 @@ export interface TilesSnapshot {
   now: number
   /** Build machines this check terminated, and why. */
   reaped?: Array<{ version: string, reason: string }>
+  /** Secondary host probe (`https://tiles.mapshq.org/tiles.json`), when checked (#1019). */
+  mapshqHost?: { ok: boolean, detail?: string } | null
 }
 
 export interface TilesProblem {
-  kind: 'failed' | 'silent' | 'stale' | 'unpublished' | 'machine'
+  kind: 'failed' | 'silent' | 'stale' | 'unpublished' | 'machine' | 'host'
   version?: string
   message: string
 }
@@ -95,6 +97,13 @@ export function assessTiles(snapshot: TilesSnapshot, opts: { silenceMinutes?: nu
       problems.push({ kind: 'stale', version: snapshot.published.version, message: `the published tiles.json is ${Number.isFinite(age) ? `${Math.floor(age)} days old` : `of unknown age (version ${JSON.stringify(snapshot.published.version)})`}, over the ${staleDays}-day limit` })
   }
 
+  if (snapshot.mapshqHost && !snapshot.mapshqHost.ok) {
+    problems.push({
+      kind: 'host',
+      message: `tiles.mapshq.org probe failed${snapshot.mapshqHost.detail ? `: ${snapshot.mapshqHost.detail}` : ''}`,
+    })
+  }
+
   if (!problems.length)
     return { ok: true, problems }
   return { ok: false, problems, alert: alertFor(snapshot, problems) }
@@ -109,6 +118,7 @@ function alertFor(snapshot: TilesSnapshot, problems: TilesProblem[]): { title: s
     stale: 'Tiles: the published basemap is stale',
     unpublished: 'Tiles: tiles.json cannot be read',
     machine: `Tiles: build machine for ${lead.version} terminated`,
+    host: 'Tiles: tiles.mapshq.org is unhealthy',
   }[lead.kind]
   const lines = [
     ...problems.map(p => `- ${p.message}`),
