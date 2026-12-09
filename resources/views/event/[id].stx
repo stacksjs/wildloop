@@ -5,6 +5,9 @@
 @section('content')
 <link rel="stylesheet" href="../../../public/css/runner-heads.css">
 <script server>
+  import Event from '../../../app/Models/Event'
+  import User from '../../../app/Models/User'
+
   /*
    * This event's own metadata in the HTML — see `trail/[id].stx` for the
    * mechanism and `club/[id].stx` for the visibility rule.

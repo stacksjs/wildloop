@@ -9,6 +9,8 @@ import { recomputeTerritoryRanks } from './ComputeTerritoryRanksAction'
 import UserPrivacySetting from '../../Models/UserPrivacySetting'
 import { nearestTownName } from '../../Support/gazetteer'
 import { claimName } from '../../Support/territoryNames'
+import Activity from '../../Models/Activity'
+import { safeQuery } from '../../Support/safeQuery'
 
 const MIN_TERRITORY_SIZE = 1000
 const MAX_TERRITORY_SIZE = 5000000
@@ -88,7 +90,7 @@ export default new Action({
       // A home safety zone is stronger than route masking: it prevents a
       // territory polygon from being created around the protected location,
       // so the game itself cannot reveal where a run began or ended.
-      const privacy = await UserPrivacySetting.where('user_id', '=', userId).first().catch(() => null)
+      const privacy = await safeQuery(() => UserPrivacySetting.where('user_id', '=', userId).first(), null)
       if (privacy?.exclude_home_from_game && privacy.home_lat != null && privacy.home_lng != null) {
         const home = { lat: privacy.home_lat, lng: privacy.home_lng }
         const radius = privacy.home_radius_meters ?? 500
@@ -148,19 +150,15 @@ export default new Action({
         // Spatial bounding-box filter: only active/contested territories whose
         // bounding box overlaps the new claim (or legacy rows lacking bbox
         // columns) can possibly intersect, avoiding a full-table polygon scan.
-        const candidates = await tx.selectFrom('territories')
-          .select(['id', 'user_id', 'status', 'polygon_data'])
-          .where('status', 'in', ['active', 'contested'])
-          .where((eb: any) => eb.or([
-            eb('min_lat', 'is', null),
-            eb.and([
-              eb('min_lat', '<=', bounds.maxLat),
-              eb('max_lat', '>=', bounds.minLat),
-              eb('min_lng', '<=', bounds.maxLng),
-              eb('max_lng', '>=', bounds.minLng),
-            ]),
-          ]))
-          .execute()
+        const candidates = await tx.sql`
+          SELECT id, user_id, status, polygon_data
+          FROM territories
+          WHERE status IN ('active', 'contested')
+            AND (
+              min_lat IS NULL
+              OR (min_lat <= ${bounds.maxLat} AND max_lat >= ${bounds.minLat} AND min_lng <= ${bounds.maxLng} AND max_lng >= ${bounds.minLng})
+            )
+        `.execute() as Array<{ id: number, user_id: number, status: string, polygon_data: string | null }>
         for (const candidate of candidates) {
           if (!candidate.polygon_data) continue
           if (polygonsOverlap(simplified, geoJsonToCoordinates(candidate.polygon_data)))
@@ -169,13 +167,11 @@ export default new Action({
 
         const town = place?.trim()
         const baseName = town ? `${town} Loop` : 'Unnamed Loop'
-        const sameNameRows = await tx.selectFrom('territories')
-          .select(['name'])
-          .where((eb: any) => eb.or([
-            eb('name', '=', baseName),
-            eb('name', 'like', `${baseName} %`),
-          ]))
-          .execute()
+        const sameNameRows = await tx.sql`
+          SELECT name
+          FROM territories
+          WHERE name = ${baseName} OR name LIKE ${`${baseName} %`}
+        `.execute() as Array<{ name: string }>
 
         await tx.insertInto('territories').values({
           user_id: userId,

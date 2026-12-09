@@ -2,6 +2,7 @@ import { Auth } from '@stacksjs/auth'
 
 import UserBlock from '../../Models/UserBlock'
 import { wantsIt } from '../../Support/toggleIntent'
+import User from '../../Models/User'
 
 export default new Action({
   name: 'Block Toggle',

@@ -14,6 +14,7 @@ import { db } from '@stacksjs/orm'
 import { avatarOf } from '../../Support/avatars'
 import { recentClubFeed } from '../../Support/clubRecentFeed'
 import { memberWeekStragglersSql, memberWeekTotalsSql, tallyWeeks, weekCutoff } from '../../Support/clubWeeklyStats'
+import User from '../../Models/User'
 
 export default new Action({
   name: 'Club Show',

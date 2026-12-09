@@ -9,6 +9,7 @@
 // whoever currently holds it). Starts 'pending' until the defender responds.
 
 import { Auth } from '@stacksjs/auth'
+import User from '../../Models/User'
 
 const DEFAULT_DEADLINE_DAYS = 7
 

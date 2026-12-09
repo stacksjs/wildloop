@@ -17,6 +17,9 @@ import { withBestTrailCovers } from '../../Support/trailCovers'
 import { avatarOf } from '../../Support/avatars'
 import { ownIntegrity } from '../../Support/activityIntegrityCheck'
 import { estimateCalories } from '../../../resources/functions/calories'
+import Activity from '../../Models/Activity'
+import User from '../../Models/User'
+import { safeQuery } from '../../Support/safeQuery'
 
 function parseSplits(raw: string | null): Array<{ mile: number, pace: string, elev: number }> {
   if (!raw)
@@ -110,7 +113,7 @@ export default new Action({
       const viewerId = (await Auth.user().catch(() => null))?.id ?? null
       const [viewerFollowing, blockedIds] = await Promise.all([
         viewerId !== null
-          ? Follow.where('follower_id', '=', viewerId).get().then(rows => new Set((rows ?? []).map((f: any) => f.following_id)))
+          ? safeQuery(() => Follow.where('follower_id', '=', viewerId).get(), []).then(rows => new Set(rows.map((f: any) => f.following_id)))
           : Promise.resolve(new Set<number>()),
         blockedUserIdsFor(viewerId),
       ])
@@ -136,7 +139,7 @@ export default new Action({
       if (scope === 'following')
         indexQuery = indexQuery.where('activities.user_id', 'in', [...viewerFollowing])
 
-      const indexRows = (await indexQuery.orderBy('activities.completed_at', 'desc').execute().catch(() => [])) as Array<{ id: number, user_id: number, visibility: string | null }>
+      const indexRows = (await safeQuery(() => indexQuery.orderBy('activities.completed_at', 'desc').execute(), [])) as Array<{ id: number, user_id: number, visibility: string | null }>
       const visibleIds: number[] = []
       for (const row of indexRows) {
         if (canViewActivity(row, viewerId, viewerFollowing, blockedIds))
@@ -175,22 +178,21 @@ export default new Action({
        * without an error.
        */
       const [users, trails, viewerKudos, hideMetres, photoRows] = await Promise.all([
-        userIds.length ? User.whereIn('id', userIds).get().then(r => r ?? []) : Promise.resolve([]),
-        trailIds.length ? Trail.whereIn('id', trailIds).get().then(r => r ?? []) : Promise.resolve([]),
+        userIds.length ? safeQuery(() => User.whereIn('id', userIds).get(), []) : Promise.resolve([]),
+        trailIds.length ? safeQuery(() => Trail.whereIn('id', trailIds).get(), []) : Promise.resolve([]),
         viewerId === null
           ? Promise.resolve(new Set<number>())
-          : Kudos.where('giver_id', '=', viewerId).whereIn('activity_id', pageIds).get()
-              .then(rows => new Set((rows ?? []).map((row: any) => Number(row.activity_id))))
-              .catch(() => new Set<number>()),
+          : safeQuery(() => Kudos.where('giver_id', '=', viewerId).whereIn('activity_id', pageIds).get(), [])
+              .then(rows => new Set(rows.map((row: any) => Number(row.activity_id)))),
         hiddenEndMetres(userIds),
         photoIds.length
-          ? db.sql`
+          ? safeQuery(() => db.sql`
               SELECT activity_id, uuid, user_id, width, height, position, created_at,
                      ROW_NUMBER() OVER (PARTITION BY activity_id ORDER BY position ASC, id ASC) AS rank,
                      COUNT(*) OVER (PARTITION BY activity_id) AS total
               FROM activity_photos
               WHERE status = 'visible' AND activity_id IN (${db.unsafe(photoIds.join(','))})
-            `.execute().catch(() => []) as Promise<any[]>
+            `.execute(), []) as Promise<any[]>
           : Promise.resolve([]),
       ])
 

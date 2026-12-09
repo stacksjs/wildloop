@@ -8,6 +8,8 @@
 
 import { Auth } from '@stacksjs/auth'
 import { summariseCompletions } from '../../Support/completed-trails'
+import { safeQuery } from '../../Support/safeQuery'
+import Activity from '../../Models/Activity'
 
 export default new Action({
   name: 'Completed Trail Index',
@@ -22,18 +24,16 @@ export default new Action({
     try {
       // Narrow projections in parallel: never pull multi-MB `gpx_data` or trail `geometry` blobs.
       const [activities, visited] = await Promise.all([
-        Activity
+        safeQuery(() => Activity
           .where('user_id', '=', user.id)
           .where('trail_id', '>', 0)
           .select('trail_id', 'completed_at', 'created_at')
-          .get()
-          .then(r => r ?? []),
-        SavedTrail
+          .get(), []),
+        safeQuery(() => SavedTrail
           .where('user_id', '=', user.id)
           .where('has_visited', true)
           .select('trail_id', 'updated_at', 'created_at')
-          .get()
-          .then(r => r ?? []),
+          .get(), []),
       ])
 
       const completions = summariseCompletions(activities as any[], visited as any[])

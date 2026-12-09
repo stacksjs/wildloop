@@ -14,6 +14,8 @@ import EventLap from '../Models/EventLap'
 import type { BackyardEntrantState, BackyardSchedule } from '../../resources/functions/backyard'
 import { currentYard, isStillIn, msIntoCurrentYard, msToNextStart, resolveOutcome, standings, yardStartsAt } from '../../resources/functions/backyard'
 import { avatarOf } from './avatars'
+import User from '../Models/User'
+import { safeQuery } from './safeQuery'
 
 export interface EventRow {
   id: number
@@ -155,7 +157,7 @@ export async function syncFieldStatus(
       // start. Recording that as "timed out" credits them with an attempt
       // they never made.
       const status = yards > 0 ? 'timed_out' : 'dnf'
-      await EventEntrant.update(entrant.id, { status }).catch(() => undefined)
+      await safeQuery(() => EventEntrant.update(entrant.id, { status }), undefined)
       updated.push({ ...entrant, status })
       continue
     }
@@ -177,13 +179,13 @@ export async function syncFieldStatus(
   if (!outcome.finished)
     return { event, entrants: updated }
 
-  await Event.update(event.id, { status: 'finished', winner_id: outcome.winnerId }).catch(() => undefined)
+  await safeQuery(() => Event.update(event.id, { status: 'finished', winner_id: outcome.winnerId }), undefined)
   const finishedEvent = { ...event, status: 'finished', winner_id: outcome.winnerId }
 
   if (outcome.winnerId !== null) {
     const winner = updated.find((entrant: any) => entrant.user_id === outcome.winnerId)
     if (winner && winner.status !== 'winner') {
-      await EventEntrant.update(winner.id, { status: 'winner' }).catch(() => undefined)
+      await safeQuery(() => EventEntrant.update(winner.id, { status: 'winner' }), undefined)
       winner.status = 'winner'
     }
   }

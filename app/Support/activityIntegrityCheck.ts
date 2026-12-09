@@ -1,6 +1,7 @@
 import type { HistoryFinding, NeighbouringActivity } from '../../resources/functions/activity-history'
 import type { TrackIntegrityResult } from '../../resources/functions/activity-integrity'
 import Activity from '../Models/Activity'
+import { safeQuery } from './safeQuery'
 import { checkAgainstHistory } from '../../resources/functions/activity-history'
 import { parseDurationToSeconds } from '../../resources/functions/duration'
 
@@ -95,17 +96,15 @@ export async function verifyAgainstHistory(input: {
   // duplicate — a shared file, or one athlete uploading another's run — and it
   // is not restricted by user or by time.
   const [nearby, sameTrace] = await Promise.all([
-    Activity
+    safeQuery(() => Activity
       .where('user_id', '=', input.userId)
       .where('completed_at', '>=', from)
       .where('completed_at', '<=', to)
-      .get()
-      .catch(() => []),
+      .get(), []),
     integrity.fingerprint
-      ? Activity
-        .where('track_fingerprint', '=', integrity.fingerprint)
-        .get()
-        .catch(() => [])
+      ? safeQuery(() => Activity
+          .where('track_fingerprint', '=', integrity.fingerprint)
+          .get(), [])
       : Promise.resolve([]),
   ])
 

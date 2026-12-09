@@ -9,6 +9,7 @@
 
 import { Auth } from '@stacksjs/auth'
 import { avatarOf } from '../../Support/avatars'
+import User from '../../Models/User'
 
 export default new Action({
   name: 'Challenge Index',

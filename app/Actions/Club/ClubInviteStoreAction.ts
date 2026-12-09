@@ -11,6 +11,8 @@
 // invite link survives the recipient signing up after they receive it.
 
 import { Auth } from '@stacksjs/auth'
+import User from '../../Models/User'
+import { safeQuery } from '../../Support/safeQuery'
 
 const INVITE_TTL_DAYS = 30
 
@@ -47,7 +49,7 @@ export default new Action({
       // account, not a dangling address. Resolving it here is what lets the
       // recipient see the invite in the app instead of only in their inbox.
       if (!invitedUserId && email) {
-        const existingUser = await User.where('email', '=', email).first().catch(() => null)
+        const existingUser = await safeQuery(() => User.where('email', '=', email).first(), null)
         if (existingUser)
           invitedUserId = existingUser.id
       }

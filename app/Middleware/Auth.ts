@@ -41,10 +41,16 @@ export default new Middleware({
       return
 
     // Keeping the session alive must never cost the request it rides on.
-    await db.updateTable('oauth_access_tokens')
-      .set({ expires_at: tokenTimestamp(next) })
-      .where('id', '=', accessToken.id)
-      .execute()
-      .catch((error: unknown) => console.error('[auth] could not extend token expiry', error))
+    // On SQLite `execute()` returns synchronously, so guard with try/catch
+    // instead of chaining `.catch(...)`.
+    try {
+      await db.updateTable('oauth_access_tokens')
+        .set({ expires_at: tokenTimestamp(next) })
+        .where('id', '=', accessToken.id)
+        .execute()
+    }
+    catch (error: unknown) {
+      console.error('[auth] could not extend token expiry', error)
+    }
   },
 })

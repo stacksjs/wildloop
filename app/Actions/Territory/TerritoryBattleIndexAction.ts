@@ -2,6 +2,8 @@ import { Auth } from '@stacksjs/auth'
 import { db } from '@stacksjs/orm'
 import { isAnsweredContest, pairSplitRows } from '../../Support/battleRows'
 import { avatarOf } from '../../Support/avatars'
+import Activity from '../../Models/Activity'
+import User from '../../Models/User'
 
 const BATTLE_EVENTS = ['conquered', 'split', 'contested', 'defended']
 

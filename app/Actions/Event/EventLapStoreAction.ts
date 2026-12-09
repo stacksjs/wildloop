@@ -14,6 +14,7 @@
 // has to resolve to "already recorded" rather than inflate a yard count.
 
 import { Auth } from '@stacksjs/auth'
+import { safeQuery } from '../../Support/safeQuery'
 import Event from '../../Models/Event'
 import EventEntrant from '../../Models/EventEntrant'
 import EventLap from '../../Models/EventLap'
@@ -134,17 +135,17 @@ export default new Action({
         if ((row.status === 'registered' || row.status === 'running') && !isStillIn(state, schedule, now)) {
           const status = (row.yards_completed ?? 0) > 0 ? 'timed_out' : 'dnf'
           state.status = status
-          await EventEntrant.update(row.id, { status }).catch(() => undefined)
+          await safeQuery(() => EventEntrant.update(row.id, { status }), undefined)
         }
       }
 
       const outcome = resolveOutcome(board, schedule, now)
       if (outcome.finished) {
-        await Event.update(eventId, { status: 'finished', winner_id: outcome.winnerId }).catch(() => undefined)
+        await safeQuery(() => Event.update(eventId, { status: 'finished', winner_id: outcome.winnerId }), undefined)
         if (outcome.winnerId !== null) {
           const winner = field.find((row: any) => row.user_id === outcome.winnerId)
           if (winner)
-            await EventEntrant.update(winner.id, { status: 'winner' }).catch(() => undefined)
+            await safeQuery(() => EventEntrant.update(winner.id, { status: 'winner' }), undefined)
         }
       }
 

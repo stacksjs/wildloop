@@ -1,3 +1,5 @@
+import { safeQuery } from '../../Support/safeQuery'
+
 // No imports needed - everything is auto-imported!
 //
 // POST /api/territories/recompute-ranks (auth) - recomputes weekly + all-time
@@ -12,15 +14,13 @@ export async function recomputeTerritoryRanks(): Promise<{ updated: number, tota
   // 8-day floor to tolerate both `YYYY-MM-DD HH:MM:SS` and ISO `T` timestamps.
   const since = new Date(Date.now() - 8 * 86_400_000).toISOString().slice(0, 10)
   const [stats, gainEvents] = await Promise.all([
-    TerritoryStats.query()
+    safeQuery(() => TerritoryStats.query()
       .select('id', 'user_id', 'total_area_owned', 'total_territories_owned', 'weekly_rank', 'all_time_rank')
-      .get()
-      .then(r => r ?? []),
-    TerritoryHistory.whereIn('event_type', ['claimed', 'conquered'])
+      .get(), []),
+    safeQuery(() => TerritoryHistory.whereIn('event_type', ['claimed', 'conquered'])
       .select('user_id', 'event_type', 'area_at_event', 'created_at')
       .where('created_at', '>=', since)
-      .get()
-      .then(r => r ?? []),
+      .get(), []),
   ])
   if (!stats.length)
     return { updated: 0, total: 0 }

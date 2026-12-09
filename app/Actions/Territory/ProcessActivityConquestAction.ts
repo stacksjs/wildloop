@@ -6,6 +6,9 @@ import { recomputeTerritoryRanks } from './ComputeTerritoryRanksAction'
 import { runTerritoryDecaySweep } from './DecayTerritoriesAction'
 import { splitPieceName } from '../../Support/territoryNames'
 import UserPrivacySetting from '../../Models/UserPrivacySetting'
+import Activity from '../../Models/Activity'
+import User from '../../Models/User'
+import { safeQuery } from '../../Support/safeQuery'
 
 const MIN_TERRITORY_SIZE = 1000
 
@@ -73,7 +76,7 @@ export default new Action({
         console.error('Decay sweep before conquest failed:', error))
 
       const actor = await User.find(userId)
-      const attackerPrivacy = await UserPrivacySetting.where('user_id', '=', userId).first().catch(() => null)
+      const attackerPrivacy = await safeQuery(() => UserPrivacySetting.where('user_id', '=', userId).first(), null)
       const attackerHome: HomeZone | null = attackerPrivacy?.exclude_home_from_game && attackerPrivacy.home_lat != null && attackerPrivacy.home_lng != null
         ? { lat: Number(attackerPrivacy.home_lat), lng: Number(attackerPrivacy.home_lng), radius: Number(attackerPrivacy.home_radius_meters ?? 500) }
         : null

@@ -11,6 +11,8 @@ import { db } from '@stacksjs/orm'
 import UserPrivacySetting from '../../Models/UserPrivacySetting'
 import { mapBoundsFromQuery } from '../../../resources/functions/map-area'
 import { territoryFeature } from '../../Support/territoryFeatures'
+import User from '../../Models/User'
+import { safeQuery } from '../../Support/safeQuery'
 
 export default new Action({
   name: 'Get Territories For Map',
@@ -46,12 +48,12 @@ export default new Action({
         for (const territory of legacy ?? []) {
           if (!territory.bounding_box) continue
           const bbox = parseBoundingBox(territory.bounding_box)
-          await Territory.forceUpdate(territory.id, {
+          await safeQuery(() => Territory.forceUpdate(territory.id, {
             min_lat: bbox.minLat,
             min_lng: bbox.minLng,
             max_lat: bbox.maxLat,
             max_lng: bbox.maxLng,
-          }).catch(() => undefined)
+          }), undefined)
           if (!(bbox.maxLat < minLat || bbox.minLat > maxLat
             || bbox.maxLng < minLng || bbox.minLng > maxLng)
           ) repaired.push(territory)
@@ -77,17 +79,17 @@ export default new Action({
       // Batch all independent hydration queries in parallel, and aggregate
       // defense counts in SQL via GROUP BY instead of fetching every history row.
       const [users, settingsRows, blockedIds, defendRows] = await Promise.all([
-        userIds.length ? User.whereIn('id', userIds).get().then(r => r ?? []) : Promise.resolve([]),
-        userIds.length ? UserPrivacySetting.whereIn('user_id', userIds).get().then(r => r ?? []).catch(() => []) : Promise.resolve([]),
+        userIds.length ? safeQuery(() => User.whereIn('id', userIds).get(), []) : Promise.resolve([]),
+        userIds.length ? safeQuery(() => UserPrivacySetting.whereIn('user_id', userIds).get(), []) : Promise.resolve([]),
         blockedUserIdsFor(currentUserId),
         territoryIds.length
-          ? db.sql`
+          ? safeQuery(() => db.sql`
               SELECT territory_id, COUNT(*) AS n
               FROM territory_histories
               WHERE event_type = 'defended'
                 AND territory_id IN (SELECT value FROM json_each(${JSON.stringify(territoryIds)}))
               GROUP BY territory_id
-            `.execute().catch(() => []) as Promise<Array<{ territory_id: number, n: number }>>
+            `.execute(), []) as Promise<Array<{ territory_id: number, n: number }>>
           : Promise.resolve([]),
       ])
 

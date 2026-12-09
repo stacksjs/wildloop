@@ -8,6 +8,8 @@ import { Auth } from '@stacksjs/auth'
 import UserPrivacySetting from '../../Models/UserPrivacySetting'
 import { avatarOf } from '../../Support/avatars'
 import { territoryFeature } from '../../Support/territoryFeatures'
+import User from '../../Models/User'
+import { safeQuery } from '../../Support/safeQuery'
 
 export default new Action({
   name: 'User Territories',
@@ -30,7 +32,7 @@ export default new Action({
       if (!user || blockedIds.has(userId)) {
         return response.json({ success: false, error: 'User not found' }, 404)
       }
-      const ownerSettings = await UserPrivacySetting.where('user_id', '=', userId).first().catch(() => null)
+      const ownerSettings = await safeQuery(() => UserPrivacySetting.where('user_id', '=', userId).first(), null)
 
       // Contested territories still belong to the user (and they especially
       // need to see them - they're under attack/decaying); only expired

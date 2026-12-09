@@ -8,6 +8,8 @@
 
 import { Auth } from '@stacksjs/auth'
 import { avatarOf } from '../../Support/avatars'
+import Activity from '../../Models/Activity'
+import User from '../../Models/User'
 
 export default new Action({
   name: 'Activity Comment Store',

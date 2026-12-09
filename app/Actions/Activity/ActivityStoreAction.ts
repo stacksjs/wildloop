@@ -15,6 +15,8 @@ import { durationLabel, evaluateTrackIntegrity, integrityColumns, isLiveGpsSourc
 import { integrityFlagsJson, verifyAgainstHistory } from '../../Support/activityIntegrityCheck'
 import { recordSegmentEfforts } from '../../Support/segmentEfforts'
 import UserPrivacySetting from '../../Models/UserPrivacySetting'
+import Activity from '../../Models/Activity'
+import { safeQuery } from '../../Support/safeQuery'
 
 const ACTIVITY_TYPES = ['Trail Run', 'Hike', 'Walk', 'Bike']
 const VISIBILITIES = ['public', 'followers', 'private']
@@ -94,7 +96,7 @@ export default new Action({
     if (completedAt !== undefined && completedAt !== null && (typeof completedAt !== 'string' || Number.isNaN(Date.parse(completedAt))))
       fields.completed_at = 'must be a parseable date string'
     const privacy = userId
-      ? await UserPrivacySetting.where('user_id', '=', userId).first().catch(() => null)
+      ? await safeQuery(() => UserPrivacySetting.where('user_id', '=', userId).first(), null)
       : null
     const visibility = request.get<string>('visibility') ?? privacy?.default_activity_visibility ?? 'followers'
     if (!VISIBILITIES.includes(visibility))

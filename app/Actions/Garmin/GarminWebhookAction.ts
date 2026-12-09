@@ -15,6 +15,7 @@
 import garminConfig from '../../../config/garmin'
 import { evaluateAchievementsForUser } from '../Achievement/EvaluateAchievementsAction'
 import { evaluateImportedAthletes, extractDisconnects, extractSummaries, isAuthenticWebhook, mapActivity } from '../../Support/garminConnect'
+import Activity from '../../Models/Activity'
 
 export default new Action({
   name: 'Garmin Webhook',
@@ -53,14 +54,16 @@ export default new Action({
     // the local tokens immediately; otherwise a disconnected account still
     // appears connected and retains credentials we no longer need.
     for (const disconnect of disconnects) {
-      const result = await db
-        .deleteFrom('garmin_connections')
-        .where('garmin_user_id', '=', disconnect.userId)
-        .executeTakeFirst()
-        .catch((error: unknown) => {
-          console.error('[garmin] could not apply deregistration', error)
-          return null
-        })
+      let result: unknown = null
+      try {
+        result = await db
+          .deleteFrom('garmin_connections')
+          .where('garmin_user_id', '=', disconnect.userId)
+          .executeTakeFirst()
+      }
+      catch (error: unknown) {
+        console.error('[garmin] could not apply deregistration', error)
+      }
       if (result)
         deregistered++
     }

@@ -11,6 +11,7 @@
 // removed so the inline FKs can never trip.
 
 import { Auth } from '@stacksjs/auth'
+import Activity from '../../Models/Activity'
 
 export default new Action({
   name: 'Activity Destroy',

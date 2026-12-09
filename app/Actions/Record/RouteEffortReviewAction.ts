@@ -15,6 +15,8 @@
 // a router registration staying correct.
 
 import { Auth } from '@stacksjs/auth'
+import User from '../../Models/User'
+import { safeQuery } from '../../Support/safeQuery'
 import RouteEffort from '../../Models/RouteEffort'
 import User from '../../Models/User'
 import UserNotification from '../../Models/UserNotification'
@@ -116,7 +118,7 @@ async function notifyAthlete(
   note: string | null,
 ): Promise<void> {
   try {
-    const reviewerRow = await User.find(reviewer.id).catch(() => null)
+    const reviewerRow = await safeQuery(() => User.find(reviewer.id), null)
     const style = STYLE_LABELS[effort.style as keyof typeof STYLE_LABELS] ?? effort.style
     const body = decision === 'verify'
       ? `Your ${style.toLowerCase()} time on ${effort.trailName} is verified — ${effort.elapsedLabel}`

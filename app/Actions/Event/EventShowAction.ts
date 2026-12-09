@@ -12,6 +12,8 @@ import Event from '../../Models/Event'
 import EventEntrant from '../../Models/EventEntrant'
 
 import { buildLiveBoard, canViewEvent, eventPointOf, syncFieldStatus } from '../../Support/eventBoard'
+import { safeQuery } from '../../Support/safeQuery'
+import User from '../../Models/User'
 
 export default new Action({
   name: 'Event Show',
@@ -37,9 +39,9 @@ export default new Action({
       const { event, entrants } = await syncFieldStatus(found, rawEntrants)
       const live = await buildLiveBoard(event, entrants)
 
-      const host = await User.find(event.host_id).catch(() => null)
-      const club = event.club_id ? await Club.find(event.club_id).catch(() => null) : null
-      const trail = event.trail_id ? await Trail.find(event.trail_id).catch(() => null) : null
+      const host = await safeQuery(() => User.find(event.host_id), null)
+      const club = event.club_id ? await safeQuery(() => Club.find(event.club_id), null) : null
+      const trail = event.trail_id ? await safeQuery(() => Trail.find(event.trail_id), null) : null
 
       const point = eventPointOf(event, trail)
 

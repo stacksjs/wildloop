@@ -10,6 +10,7 @@
 // header the page leaks, and this one grants membership of a closed club.
 
 import { Auth } from '@stacksjs/auth'
+import { safeQuery } from '../../Support/safeQuery'
 
 export default new Action({
   name: 'Club Invite Accept',
@@ -40,7 +41,7 @@ export default new Action({
 
       const expires = invite.expires_at ? Date.parse(invite.expires_at) : Number.NaN
       if (Number.isFinite(expires) && Date.now() > expires) {
-        await ClubInvite.update(invite.id, { status: 'expired' }).catch(() => undefined)
+        await safeQuery(() => ClubInvite.update(invite.id, { status: 'expired' }), undefined)
         return response.json({ success: false, error: 'That invite has expired' }, 403)
       }
 

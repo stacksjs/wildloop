@@ -9,6 +9,8 @@
 import { Auth } from '@stacksjs/auth'
 import { activityRoutePreview, hiddenEndMetres } from '../../Support/activityRoutePreview'
 import { profileFields } from '../../Support/avatars'
+import Activity from '../../Models/Activity'
+import User from '../../Models/User'
 
 export default new Action({
   name: 'Athlete Show',

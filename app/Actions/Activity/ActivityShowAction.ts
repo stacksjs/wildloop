@@ -15,6 +15,9 @@ import { ownIntegrity } from '../../Support/activityIntegrityCheck'
 import { parseTrackSamples } from '../../../resources/functions/activity-integrity'
 import { elevationProfile } from '../../../resources/functions/elevation-profile'
 import { estimateCalories } from '../../../resources/functions/calories'
+import Activity from '../../Models/Activity'
+import User from '../../Models/User'
+import { safeQuery } from '../../Support/safeQuery'
 
 function parseSplits(raw: string | null): Array<{ mile: number, pace: string, elev: number }> {
   if (!raw)
@@ -56,7 +59,7 @@ export default new Action({
       // gpx_data is a GeoJSON LineString / JSON coords string; parse to [{lat,lng}].
       const exactRoute = a.gpx_data ? parseGpsData(a.gpx_data) : []
       const privacy = viewerId !== a.user_id
-        ? await UserPrivacySetting.where('user_id', '=', a.user_id).first().catch(() => null)
+        ? await safeQuery(() => UserPrivacySetting.where('user_id', '=', a.user_id).first(), null)
         : null
       const route = viewerId === a.user_id
         ? exactRoute

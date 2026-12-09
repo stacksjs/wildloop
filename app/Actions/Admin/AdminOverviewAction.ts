@@ -14,6 +14,9 @@
 import { Auth } from '@stacksjs/auth'
 import { countOf } from '../../Support/modelCounts'
 import { avatarOf } from '../../Support/avatars'
+import User from '../../Models/User'
+import Activity from '../../Models/Activity'
+import { safeQuery } from '../../Support/safeQuery'
 
 const ADMIN_ROLES = ['admin']
 
@@ -77,7 +80,7 @@ export default new Action({
     }
 
     const [users, trails, activities, assignments] = await Promise.all([
-      User.all().catch(() => []),
+      safeQuery(() => User.all(), []),
       countOf(Trail),
       countOf(Activity),
       roleAssignments(),

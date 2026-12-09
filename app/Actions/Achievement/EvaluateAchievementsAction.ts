@@ -13,6 +13,8 @@
 
 // eslint-disable-next-line pickier/no-unused-vars -- false positive: userId is used throughout the body
 import { Auth } from '@stacksjs/auth'
+import Activity from '../../Models/Activity'
+import { safeQuery } from '../../Support/safeQuery'
 
 export async function evaluateAchievementsForUser(userId: number): Promise<{
   evaluated: number
@@ -24,20 +26,17 @@ export async function evaluateAchievementsForUser(userId: number): Promise<{
 
   // Narrow projections in parallel: skip multi-MB `gpx_data` and `notes` blobs on every activity!
   const [activities, kudosGiven, stats, existing] = await Promise.all([
-    Activity.where('user_id', '=', userId)
+    safeQuery(() => Activity.where('user_id', '=', userId)
       .select('distance', 'elevation', 'trail_id', 'completed_at', 'splits', 'integrity_status')
-      .get()
-      .then(r => r ?? []),
-    Kudos.where('giver_id', '=', userId)
+      .get(), []),
+    safeQuery(() => Kudos.where('giver_id', '=', userId)
       .select('id')
-      .get()
-      .then(r => r ?? []),
-    TerritoryStats.where('user_id', '=', userId)
+      .get(), []),
+    safeQuery(() => TerritoryStats.where('user_id', '=', userId)
       .select('territories_conquered', 'territories_defended', 'total_territories_owned')
-      .first(),
-    UserAchievement.where('user_id', '=', userId)
-      .get()
-      .then(r => r ?? []),
+      .first(), null),
+    safeQuery(() => UserAchievement.where('user_id', '=', userId)
+      .get(), []),
   ])
 
   // The fold itself lives in resources/functions/achievements.ts so the

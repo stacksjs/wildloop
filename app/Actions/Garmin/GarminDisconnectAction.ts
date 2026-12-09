@@ -12,6 +12,7 @@ import { Auth } from '@stacksjs/auth'
 
 import garminConfig from '../../../config/garmin'
 import { createGarminClient } from '../../Support/garminConnect'
+import { safeQuery } from '../../Support/safeQuery'
 
 export default new Action({
   name: 'Garmin Disconnect',
@@ -25,12 +26,11 @@ export default new Action({
 
     const { db } = await import('@stacksjs/database')
 
-    const connection = await db
+    const connection = await safeQuery(() => db
       .selectFrom('garmin_connections')
       .select(['access_token'])
       .where('user_id', '=', user.id)
-      .executeTakeFirst()
-      .catch(() => null)
+      .executeTakeFirst(), null)
 
     if (!connection)
       return response.json({ success: true, disconnected: true })

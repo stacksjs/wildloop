@@ -10,6 +10,7 @@ import { Auth } from '@stacksjs/auth'
 
 import garminConfig from '../../../config/garmin'
 import { isConfigured } from '../../Support/garminConnect'
+import { safeQuery } from '../../Support/safeQuery'
 
 export default new Action({
   name: 'Garmin Status',
@@ -29,12 +30,11 @@ export default new Action({
       return response.json({ success: true, configured: false, connected: false })
 
     const { db } = await import('@stacksjs/database')
-    const connection = await db
+    const connection = await safeQuery(() => db
       .selectFrom('garmin_connections')
       .select(['garmin_user_id', 'created_at', 'last_sync_at'])
       .where('user_id', '=', user.id)
-      .executeTakeFirst()
-      .catch(() => null)
+      .executeTakeFirst(), null)
 
     // How many Garmin activities actually became Wildloop activities. The
     // card reports this rather than "waiting for your first activity", which
@@ -42,9 +42,10 @@ export default new Action({
     // Garmin. Skipped types (a yoga session) have no activity_id and do not
     // count.
     const imported = connection
-      ? await (db.sql`SELECT count(*) AS n FROM garmin_activity_imports WHERE user_id = ${user.id} AND activity_id IS NOT NULL`.execute() as Promise<any[]>)
-          .then(rows => rows?.[0])
-          .catch(() => null)
+      ? await safeQuery(
+          () => db.sql`SELECT count(*) AS n FROM garmin_activity_imports WHERE user_id = ${user.id} AND activity_id IS NOT NULL`.execute() as any,
+          [] as any[],
+        ).then(rows => rows?.[0] ?? null)
       : null
 
     // Note what is deliberately absent: no tokens. The client never needs

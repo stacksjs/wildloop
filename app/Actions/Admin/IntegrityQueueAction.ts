@@ -11,6 +11,8 @@
 
 import { Auth } from '@stacksjs/auth'
 import Activity from '../../Models/Activity'
+import { safeQuery } from '../../Support/safeQuery'
+import Activity from '../../Models/Activity'
 import { isAdminUser } from '../../Support/routeEfforts'
 
 interface IntegrityFlag {
@@ -53,12 +55,11 @@ export default new Action({
     const limit = Math.min(100, Math.max(1, Number(request.get('limit') ?? 50) || 50))
 
     try {
-      const rows = await Activity
+      const rows = await safeQuery(() => Activity
         .where('review_state', '=', stateFilter)
         .orderBy('anomaly_score', 'desc')
         .limit(limit)
-        .get()
-        .catch(() => [])
+        .get(), [])
 
       const items = (rows as any[]).map((row) => {
         const flags = parseFlags(row?.integrity_flags)

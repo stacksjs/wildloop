@@ -1,3 +1,5 @@
+import { safeQuery } from './safeQuery'
+
 /**
  * Sitemaps.
  *
@@ -100,7 +102,7 @@ let cachedTrailCount: { at: number, count: number } | null = null
 async function trailCount(): Promise<number> {
   if (cachedTrailCount && Date.now() - cachedTrailCount.at < TRAIL_COUNT_TTL_MS)
     return cachedTrailCount.count
-  const total = await Trail.query().whereRaw(NOT_FOLDED_SQL).count().catch(() => 0)
+  const total = await safeQuery(() => Trail.query().whereRaw(NOT_FOLDED_SQL).count(), 0)
   const count = Number(total) || 0
   if (count > 0)
     cachedTrailCount = { at: Date.now(), count }
@@ -179,14 +181,13 @@ export async function sitemapTrails(page: unknown): Promise<Response> {
 
   // Only the columns written below: the rows carry their stored lines, and a
   // chunk is 25,000 of them.
-  const rows = await Trail.query()
+  const rows = await safeQuery(() => Trail.query()
     .select('id', 'updated_at', 'created_at', 'national_trail')
     .whereRaw(NOT_FOLDED_SQL)
     .orderBy('id', 'asc')
     .limit(TRAILS_PER_CHUNK)
     .offset((index - 1) * TRAILS_PER_CHUNK)
-    .get()
-    .catch(() => [])
+    .get(), [])
 
   const body = (rows as any[]).map((trail) => {
     return `  <url>\n`

@@ -13,6 +13,7 @@ import { Auth } from '@stacksjs/auth'
 import { db } from '@stacksjs/orm'
 import Activity from '../../Models/Activity'
 import { parseTrackSamples } from '../../../resources/functions/activity-integrity'
+import { safeQuery } from '../../Support/safeQuery'
 import { boundedString, positiveInt } from '../../../resources/functions/validate'
 import { segmentDraft } from '../../../resources/functions/segment-draft'
 import { recordSegmentEfforts } from '../../Support/segmentEfforts'
@@ -45,7 +46,7 @@ export default new Action({
     if (name === null)
       return response.json({ success: false, error: REFUSALS['no-name'] }, 422)
 
-    const activity = await Activity.find(activityId).catch(() => null)
+    const activity = await safeQuery(() => Activity.find(activityId), null)
     /*
      * A stranger gets the same answer as somebody asking about an activity
      * that does not exist. Saying "not yours" confirms it is somebody's, which

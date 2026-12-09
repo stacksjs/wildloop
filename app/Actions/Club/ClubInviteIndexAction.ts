@@ -8,6 +8,7 @@
 // an owner re-sends a link somebody lost.
 
 import { Auth } from '@stacksjs/auth'
+import User from '../../Models/User'
 
 export default new Action({
   name: 'Club Invite Index',

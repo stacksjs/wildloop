@@ -18,6 +18,7 @@ import EventEntrant from '../../Models/EventEntrant'
 
 import { STANDARD_YARD_MILES, STANDARD_YARD_MINUTES } from '../../../resources/functions/backyard'
 import { toEventPoint } from '../../Support/eventBoard'
+import { safeQuery } from '../../Support/safeQuery'
 
 const EVENT_TYPES = ['backyard', 'race', 'group_run', 'time_trial']
 const VISIBILITIES = ['public', 'club', 'private']
@@ -94,7 +95,7 @@ export default new Action({
       }
 
       // The trail wins over a posted point: the event is where the loop is.
-      const trail = trailId ? await Trail.find(trailId).catch(() => null) : null
+      const trail = trailId ? await safeQuery(() => Trail.find(trailId), null) : null
       const point = toEventPoint(trail?.latitude, trail?.longitude) ?? requestedPoint
 
       const event = await Event.forceCreate({
@@ -118,13 +119,13 @@ export default new Action({
         winner_id: null,
       })
 
-      await EventEntrant.forceCreate({
+      await safeQuery(() => EventEntrant.forceCreate({
         event_id: event.id,
         user_id: userId,
         bib: '1',
         status: 'registered',
         yards_completed: 0,
-      }).catch(() => undefined)
+      }), undefined)
 
       return response.json({
         success: true,

@@ -12,6 +12,8 @@
 import { Auth } from '@stacksjs/auth'
 import UserPrivacySetting from '../../Models/UserPrivacySetting'
 import { territoryFeature } from '../../Support/territoryFeatures'
+import User from '../../Models/User'
+import { safeQuery } from '../../Support/safeQuery'
 
 export default new Action({
   name: 'Territory Show',
@@ -33,9 +35,9 @@ export default new Action({
         return response.json({ success: false, error: 'Territory not found' }, 404)
 
       const [owner, ownerSettings, defences] = await Promise.all([
-        territory.user_id ? User.find(territory.user_id) : null,
-        territory.user_id ? UserPrivacySetting.where('user_id', '=', territory.user_id).first().catch(() => null) : null,
-        TerritoryHistory.where('event_type', '=', 'defended').where('territory_id', '=', id).get(),
+        territory.user_id ? Promise.resolve(User.find(territory.user_id)) : null,
+        territory.user_id ? safeQuery(() => UserPrivacySetting.where('user_id', '=', territory.user_id).first(), null) : null,
+        Promise.resolve(TerritoryHistory.where('event_type', '=', 'defended').where('territory_id', '=', id).get()),
       ])
 
       const feature = territoryFeature(territory, {

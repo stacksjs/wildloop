@@ -1,3 +1,6 @@
+import User from '../../Models/User'
+import { safeQuery } from '../../Support/safeQuery'
+
 // No imports needed - everything is auto-imported!
 //
 // POST /api/territories/decay-sweep (auth) - applies territory decay (#950).
@@ -29,7 +32,7 @@ export async function runTerritoryDecaySweep(opts?: { staleDays?: number, expire
     ...plan.toExpire.map(t => t.user_id),
   ].filter(Boolean))]
   const owners = affectedOwnerIds.length
-    ? (await User.whereIn('id', affectedOwnerIds).select('id', 'name').get().catch(() => [])) ?? []
+    ? await safeQuery(() => User.whereIn('id', affectedOwnerIds).select('id', 'name').get(), [])
     : []
   const ownerNames = new Map(owners.map((u: any) => [u.id, u.name]))
 

@@ -12,6 +12,7 @@ import { parseGpsData } from '../../resources/functions/gpx'
 import { primaryRoutePart } from '../../resources/functions/trail-geometry'
 import { maskRouteEndpoints } from '../../resources/functions/visibility'
 import UserPrivacySetting from '../Models/UserPrivacySetting'
+import { safeQuery } from './safeQuery'
 
 /**
  * Points kept per preview.
@@ -63,7 +64,7 @@ export async function hiddenEndMetres(userIds: number[]): Promise<Map<number, nu
   if (ids.length === 0)
     return new Map()
 
-  const rows = ((await UserPrivacySetting.whereIn('user_id', ids).get().catch(() => [])) ?? []) as any[]
+  const rows = (await safeQuery(() => UserPrivacySetting.whereIn('user_id', ids).get(), [])) as any[]
   return new Map(rows.map(row => [row.user_id, row.hide_start_end_meters ?? DEFAULT_HIDE_METRES]))
 }
 

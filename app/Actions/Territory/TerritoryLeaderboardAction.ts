@@ -12,6 +12,7 @@ import { Auth } from '@stacksjs/auth'
 import { mapBoundsFromQuery } from '../../../resources/functions/map-area'
 import { avatarOf } from '../../Support/avatars'
 import { rankTerritoryLeaders, territoryLeaderboardType } from '../../Support/territoryLeaderboard'
+import User from '../../Models/User'
 
 const SORT_COLUMNS = {
   area: 'total_area_owned',

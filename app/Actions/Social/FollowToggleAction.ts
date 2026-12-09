@@ -9,6 +9,7 @@
 
 import { Auth } from '@stacksjs/auth'
 import { wantsIt } from '../../Support/toggleIntent'
+import User from '../../Models/User'
 
 export default new Action({
   name: 'Follow Toggle',

@@ -10,6 +10,7 @@
 // the basic progress/outcome tracking the issue calls for.
 
 import { Auth } from '@stacksjs/auth'
+import User from '../../Models/User'
 
 export default new Action({
   name: 'Challenge Resolve',

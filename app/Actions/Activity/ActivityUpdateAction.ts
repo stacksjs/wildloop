@@ -10,6 +10,7 @@
 // can't retroactively alter a track that claimed or conquered territory.
 
 import { Auth } from '@stacksjs/auth'
+import Activity from '../../Models/Activity'
 
 const ACTIVITY_TYPES = ['Trail Run', 'Hike', 'Walk', 'Bike']
 const VISIBILITIES = ['public', 'followers', 'private']

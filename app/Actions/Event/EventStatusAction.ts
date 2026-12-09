@@ -12,6 +12,7 @@
 // which is exactly what a race director does with a start list.
 
 import { Auth } from '@stacksjs/auth'
+import { safeQuery } from '../../Support/safeQuery'
 import Event from '../../Models/Event'
 import EventEntrant from '../../Models/EventEntrant'
 
@@ -80,7 +81,7 @@ export default new Action({
         if (outcome.winnerId !== null) {
           const winner = entrants.find((entrant: any) => entrant.user_id === outcome.winnerId)
           if (winner)
-            await EventEntrant.update(winner.id, { status: 'winner' }).catch(() => undefined)
+            await safeQuery(() => EventEntrant.update(winner.id, { status: 'winner' }), undefined)
         }
       }
 

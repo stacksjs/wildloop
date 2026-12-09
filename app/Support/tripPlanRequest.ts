@@ -2,6 +2,7 @@ import type { TripPlan, TripPlanFields, TripPlanInput } from '../../resources/fu
 import { localDate, validateTripPlan } from '../../resources/functions/trip-plans'
 import CustomRoute from '../Models/CustomRoute'
 import Trail from '../Models/Trail'
+import { safeQuery } from './safeQuery'
 
 /** The fields a request may set on a plan; anything else is ignored. */
 const INPUT_KEYS = [
@@ -37,7 +38,7 @@ export function validatePlanRequest(input: TripPlanInput, partial = false): Retu
 export async function applyTrail(value: Partial<TripPlanFields>, fields: Record<string, string>): Promise<void> {
   if (!value.trail_id)
     return
-  const trail = await Trail.find(value.trail_id).catch(() => null) as any
+  const trail = await safeQuery(() => Trail.find(value.trail_id), null) as any
   if (!trail) {
     fields.trail_id = 'That trail is no longer in the catalog'
     return
@@ -69,7 +70,7 @@ export async function applyTrail(value: Partial<TripPlanFields>, fields: Record<
 export async function applyRoute(value: Partial<TripPlanFields>, fields: Record<string, string>, userId: number): Promise<void> {
   if (!value.custom_route_id)
     return
-  const route = await CustomRoute.find(value.custom_route_id).catch(() => null) as any
+  const route = await safeQuery(() => CustomRoute.find(value.custom_route_id), null) as any
   if (!route || route.user_id !== userId) {
     fields.custom_route_id = 'Unknown route'
     return

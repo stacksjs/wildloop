@@ -4,6 +4,9 @@
 
 @section('content')
 <script server>
+  import Activity from '../../../app/Models/Activity'
+  import User from '../../../app/Models/User'
+
   /*
    * This activity's own metadata in the HTML — see `trail/[id].stx` for the
    * mechanism and `club/[id].stx` for the visibility rule.

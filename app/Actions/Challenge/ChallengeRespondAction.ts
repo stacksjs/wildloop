@@ -8,6 +8,7 @@
 // Only the defender can respond, and only while it's still pending.
 
 import { Auth } from '@stacksjs/auth'
+import User from '../../Models/User'
 
 export default new Action({
   name: 'Challenge Respond',

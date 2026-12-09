@@ -3,6 +3,8 @@ import { cachedReviews, cacheReviews } from '../../Support/reviewCache'
 import { avatarOf } from '../../Support/avatars'
 import { trailReviewPayload } from '../../Support/trailReviewPayload'
 import { activeDanger, conditionReports } from '../../../resources/functions/trail-conditions'
+import Review from '../../Models/Review'
+import User from '../../Models/User'
 
 /**
  * How many recent condition reports to send.

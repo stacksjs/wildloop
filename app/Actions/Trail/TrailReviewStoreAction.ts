@@ -20,6 +20,8 @@ import { conditionReportedAt, VISIT_DATE_MESSAGE, visitDateProblem } from '../..
 import { parsePhotoList } from '../../../resources/functions/trail-photos'
 import { TRAIL_CONDITION_IDS } from '../../../resources/functions/trail-conditions'
 import { avatarOf } from '../../Support/avatars'
+import Review from '../../Models/Review'
+import User from '../../Models/User'
 
 // The one list the form offers and the database's CHECK allows (#166).
 const REVIEW_CONDITIONS = TRAIL_CONDITION_IDS

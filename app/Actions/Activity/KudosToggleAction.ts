@@ -10,6 +10,8 @@ import { Auth } from '@stacksjs/auth'
 
 import { evaluateAchievementsForUser } from '../Achievement/EvaluateAchievementsAction'
 import { wantsIt } from '../../Support/toggleIntent'
+import Activity from '../../Models/Activity'
+import User from '../../Models/User'
 
 export default new Action({
   name: 'Toggle Kudos',
