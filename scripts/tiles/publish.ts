@@ -39,7 +39,8 @@ const key = `planet/${version}.pmtiles`
 // read, or one missing the OpenMapTiles layers the styles draw, stops here.
 
 const file = Bun.file(path)
-const archive = new PMTiles(new FileSource(path))
+const source = new FileSource(path)
+const archive = new PMTiles(source)
 
 const header = await archive.getHeader()
 const metadata = await archive.getMetadata() as { vector_layers?: unknown[], attribution?: string } | null
@@ -55,6 +56,9 @@ for (const required of ['water', 'transportation', 'place', 'building']) {
     throw new Error(`tile 14/2859/6614 has no "${required}" layer (has: ${layers.join(', ')})`)
 }
 console.log(`check: 14/2859/6614 decodes with ${layers.length} layers`)
+// Bun fails the whole run when it garbage-collects a file handle still open, which
+// during an 84 GB upload it will.
+await source.close()
 
 // ---------- upload ----------
 
