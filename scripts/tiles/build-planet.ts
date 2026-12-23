@@ -5,9 +5,9 @@
  *
  * The map is one PMTiles archive of the whole planet in the OpenMapTiles
  * schema, the schema ts-maps' styles are written against. Building one in a
- * couple of hours needs the whole node map (~100 GB) in memory, fast local
+ * few hours needs the whole node map (~100 GB) in memory, fast local
  * disk for planetiler's feature storage, and many cores. So this rents a
- * Graviton m7gd.16xlarge in us-west-2 (64 cores, 256 GB, 3.8 TB NVMe), next
+ * Graviton r7gd.8xlarge in us-west-2 (32 cores, 256 GB, 1.9 TB NVMe), next
  * to the AWS Open Data copy of planet.osm.pbf, builds there, uploads from
  * there, and the machine terminates itself.
  *
@@ -21,7 +21,7 @@
  *   check   for every build machine: read _builds/<version>/status.json from
  *           tiles.wildloop.org, which the machine rewrites every five minutes,
  *           and terminate it once it is DONE, FAILED, silent for an hour or
- *           older than eight hours. The machine terminates itself on DONE and
+ *           older than eleven hours. The machine terminates itself on DONE and
  *           FAILED; this is the net. Also removes security groups left over.
  *           Then, machines or not, judge the tiles from the bucket
  *           (scripts/tiles/health.ts): the newest build's record and the age
@@ -36,14 +36,15 @@
  * `smoke` rehearses both on the smallest machine, a cent and a few minutes.
  *
  * Credentials come from .env.production through buddy, like every other
- * Wildloop script: TILES_AWS_ACCESS_KEY_ID / TILES_AWS_SECRET_ACCESS_KEY (the
- * Stacks AWS account) for EC2, and CLOUDFLARE_API_TOKEN + CLOUDFLARE_ACCOUNT_ID,
+ * Wildloop script: TILES_AWS_ACCESS_KEY_ID / TILES_AWS_SECRET_ACCESS_KEY for
+ * EC2 (the `mapshq-tiles` user in the Stacks AWS account, declared in MapsHQ's
+ * config/cloud.ts; it may only touch what is tagged with PROJECT below), and CLOUDFLARE_API_TOKEN + CLOUDFLARE_ACCOUNT_ID,
  * from which ts-cloud derives the R2 S3 keys.
  *
  * The machine checks the archive with the ts-maps version package.json pins
  * (scripts/tiles/versions.ts), and its status record names that version.
  *
- * Run: bun scripts/tiles/build-planet.ts launch|check|smoke [--type=m7gd.16xlarge]
+ * Run: bun scripts/tiles/build-planet.ts launch|check|smoke [--type=r7gd.8xlarge]
  */
 import type { BuildStatus } from './health'
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -59,13 +60,20 @@ const BUCKET = 'wildloop-tiles'
 const PUBLIC_URL = 'https://tiles.wildloop.org'
 const MAPSHQ_PUBLIC_URL = 'https://tiles.mapshq.org'
 const ROLE = 'tiles-build'
+/** The tag the AWS login is limited to: everything a build creates carries it. */
+const PROJECT = 'mapshq-tiles'
+/**
+ * 32 cores each, the account's on-demand limit in this region. 256 GB first: the
+ * node map fits in memory; with 128 GB planetiler reads part of it from disk.
+ */
+const BUILD_TYPES = ['r7gd.8xlarge', 'r6gd.8xlarge', 'm7gd.8xlarge', 'm6gd.8xlarge']
 const REGION = 'us-west-2'
 /** Canonical's current Ubuntu 24.04 for Graviton, published as an SSM parameter. */
 const AMI_PARAMETER = '/aws/service/canonical/ubuntu/server/24.04/stable/current/arm64/hvm/ebs-gp3/ami-id'
 /** The AWS Open Data mirror of the weekly planet file, in the same region. */
 const PLANET_MIRROR = 'https://osm-planet-us-west-2.s3.amazonaws.com'
 /** A build machine older than this is terminated, whatever it says. */
-const MAX_AGE_HOURS = 8
+const MAX_AGE_HOURS = 11
 /** A machine whose status has not moved in this long has stopped reporting. */
 const SILENCE_MINUTES = 60
 
@@ -214,8 +222,8 @@ async function launch(smoke: boolean): Promise<string> {
   if (!ami)
     throw new Error(`could not resolve ${AMI_PARAMETER}`)
 
-  const types = args.has('type') ? [args.get('type')!] : smoke ? ['t4g.small'] : ['m7gd.16xlarge', 'm6gd.16xlarge', 'r7gd.16xlarge']
-  const tags = [{ Key: 'wildloop-role', Value: ROLE }, { Key: 'tiles-version', Value: version }, { Key: 'Name', Value: `tiles-build-${version}` }, ...(smoke ? [{ Key: 'tiles-smoke', Value: 'true' }] : [])]
+  const types = args.has('type') ? [args.get('type')!] : smoke ? ['t4g.small'] : BUILD_TYPES
+  const tags = [{ Key: 'Project', Value: PROJECT }, { Key: 'wildloop-role', Value: ROLE }, { Key: 'tiles-version', Value: version }, { Key: 'Name', Value: `tiles-build-${version}` }, ...(smoke ? [{ Key: 'tiles-smoke', Value: 'true' }] : [])]
 
   const keyDir = mkdtempSync(join(tmpdir(), 'tiles-build-'))
   const keyPath = join(keyDir, 'id_ed25519')
@@ -225,7 +233,7 @@ async function launch(smoke: boolean): Promise<string> {
   let instanceId: string | undefined
   let launched = false
   try {
-    await ec2.importKeyPair({ KeyName: keyName, PublicKeyMaterial: readFileSync(`${keyPath}.pub`, 'utf8') })
+    await ec2.importKeyPair({ KeyName: keyName, PublicKeyMaterial: readFileSync(`${keyPath}.pub`, 'utf8'), TagSpecifications: [{ ResourceType: 'key-pair', Tags: tags }] })
 
     // SSH from this machine only, for the minute it takes to hand over.
     const myIp = (await (await fetch('https://checkip.amazonaws.com')).text()).trim()
