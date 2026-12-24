@@ -5,6 +5,7 @@ import { TileType, writePMTiles } from 'ts-maps/pmtiles'
 import { createTileWorker } from 'ts-maps/worker'
 import { authorizeMapsHQ, forgetKeys, MAPSHQ_TILEJSON, originAllowed, sha256Hex } from '../../cloud/workers/mapshq-tiles'
 import tilesWorker, { tileWorkerOptions } from '../../cloud/workers/tiles'
+import { keyedTileJsonProblem } from '../../scripts/tiles/health'
 
 // The tiles Worker on its two hostnames: tiles.wildloop.org exactly as it was
 // before the MapsHQ hooks, tiles.mapshq.org keyed, counted and branded.
@@ -240,6 +241,16 @@ describe('tiles.mapshq.org', () => {
     expect(doc.attribution).not.toContain('Wildloop')
     expect(JSON.stringify(doc.tiles)).toContain('tiles.mapshq.org')
     expect(JSON.stringify(doc.tiles)).not.toContain('tiles.wildloop.org')
+  })
+
+  it('puts the key it was asked with into its tile links, and only on this host', async () => {
+    const keyed = JSON.parse((await call(tilesWorker, `${host}/tiles.json?key=${KEY}`)).body)
+    expect(keyedTileJsonProblem(keyed, host, KEY)).toBeNull()
+    const followed = await call(tilesWorker, keyed.tiles[0].replace('{z}/{x}/{y}', '0/0/0'))
+    expect(followed.status).toBe(200)
+    // A key sent as a header stays out of URLs, and Wildloop's links have none.
+    expect((await call(tilesWorker, `${host}/tiles.json`, { headers: { 'X-MapsHQ-Key': KEY } })).body).not.toContain(KEY)
+    expect((await call(tilesWorker, `https://tiles.wildloop.org/tiles.json`)).body).not.toContain('key=')
   })
 
   it('refuses everything while no key store is bound: no key can be checked', async () => {

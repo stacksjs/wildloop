@@ -133,3 +133,17 @@ function alertFor(snapshot: TilesSnapshot, problems: TilesProblem[]): { title: s
   const fingerprint = problems.map(p => `${p.kind}:${p.version ?? ''}`).join(',')
   return { title, body: lines.join('\n'), fingerprint }
 }
+
+/**
+ * What is wrong with the TileJSON `host` answered to `?key=<key>`, or null.
+ * Its tile links have to be on that host and carry the key: a map library
+ * follows them as they are, so a link without it is a 401 for every tile.
+ */
+export function keyedTileJsonProblem(doc: { tiles?: unknown } | null, host: string, key: string): string | null {
+  const tiles = Array.isArray(doc?.tiles) ? doc.tiles.map(String) : []
+  if (!tiles.length || !tiles.every(url => url.startsWith(`${host}/`)))
+    return `TileJSON tiles URLs do not reference ${new URL(host).host}`
+  if (!tiles.every(url => new URL(url).searchParams.get('key') === key))
+    return 'TileJSON tiles URLs do not carry the key they were asked for with'
+  return null
+}

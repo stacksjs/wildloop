@@ -198,7 +198,7 @@ anything is rented.
 To bump it, change that one line and refresh the lockfile:
 
 ```bash
-# package.json: "ts-maps": "0.5.12"
+# package.json: "ts-maps": "0.7.5"
 bun install
 ```
 
