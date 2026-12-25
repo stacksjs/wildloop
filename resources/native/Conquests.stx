@@ -42,11 +42,11 @@ const rows = state<any[]>([])
 const viewerId = state(0)
 const loading = state(true)
 const error = state('')
-{{-- Not "signed out": the guard above has already sent anybody without an
+/* Not "signed out": the guard above has already sent anybody without an
      account to Login, so reaching this means the device still holds a bearer
      the server has stopped accepting. Bouncing straight back to Login on a
      401 would loop against a server having a bad minute, so it is said on
-     the screen instead — the same thing Settings says. --}}
+     the screen instead — the same thing Settings says. */
 const sessionExpired = state(false)
 const api = createNativeApi(craft)
 let active = true

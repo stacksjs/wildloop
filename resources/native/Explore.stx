@@ -6,9 +6,9 @@ import { nativeUi as ui } from '../functions/native-ui'
 import { trailPath, trailPlaceLine, trailRowsFrom, trailsPath, trailStatsLine } from '../functions/trails'
 import { EXPLORE_LIMIT, exploreMarkers, exploreMovedFar, exploreRadius, exploreRegionFor, type ExploreRegion } from '../functions/trail-explore'
 
-{{-- The map behind the tab bar's map button: the trails around you, pinned,
+/* The map behind the tab bar's map button: the trails around you, pinned,
      with search on top, the way a trail app opens. A pin shows its trail in
-     a card; the card opens it. --}}
+     a card; the card opens it. */
 const craft = (globalThis as typeof globalThis & { craft: NativeCraft }).craft
 const query = state(String(craft.route.params.q ?? ''))
 const trails = state<any[]>([])

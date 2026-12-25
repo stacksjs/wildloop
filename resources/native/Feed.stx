@@ -26,9 +26,9 @@ async function load(more = false) {
   const currentLoad = ++loadVersion
   loading.set(true)
   error.set('')
-  {{-- The gate. The feed is the launch screen, so this is where somebody with
+  /* The gate. The feed is the launch screen, so this is where somebody with
        no account meets the app: Login, with no tab bar and no way back. There
-       is no public Wildloop to browse, so there is no public feed to draw. --}}
+       is no public Wildloop to browse, so there is no public feed to draw. */
   if (!await requireNativeAccount(craft, '/feed')) {
     // Stop the spinner before leaving. A screen that returns here is on its
     // way to Login, but Craft prepares the tab roots hidden beside the

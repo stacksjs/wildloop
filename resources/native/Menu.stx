@@ -4,17 +4,17 @@ import { mobileMenuGroups } from '../functions/mobile-menu'
 import { requireNativeAccount } from '../functions/native-session'
 import { nativeUi as ui } from '../functions/native-ui'
 const craft = (globalThis as typeof globalThis & { craft: NativeCraft }).craft
-{{-- Every item in the list is behind an account, and so is the menu itself:
+/* Every item in the list is behind an account, and so is the menu itself:
      the guard sends a viewer without one to Login before they read it. So
      there is no signed-out shape left to draw, and nothing here has to wait
      on a keychain round trip to know which shape to draw. `mobileMenuGroups`
-     keeps its argument for the web app, which still has public pages. --}}
+     keeps its argument for the web app, which still has public pages. */
 function groups(): { title: string, items: any[] }[] { return mobileMenuGroups(true) }
 onMount(() => {
   craft.navigation.setOptions({ title: 'Me', largeTitle: true })
-  {{-- From `onAppear`, not from here: the shell prepares this tab hidden
+  /* From `onAppear`, not from here: the shell prepares this tab hidden
        beside the Feed at launch, and a guard that ran at mount would push
-       Login over the Feed. --}}
+       Login over the Feed. */
   const appear = craft.navigation.onAppear(() => { void requireNativeAccount(craft, '/menu') })
   return () => { appear?.() }
 })

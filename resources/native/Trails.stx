@@ -23,10 +23,10 @@ const NATIVE_PAGE = 30
 const query = state(String(craft.route.params.q ?? ''))
 const listMode=state(['saved','completed'].includes(String(craft.route.params.list)) ? String(craft.route.params.list) : 'all')
 const mine=state<any[]>([])
-{{-- Not "signed out": the guard has already sent anybody without an account
+/* Not "signed out": the guard has already sent anybody without an account
      to Login, so reaching this means the device still holds a bearer the
      server has stopped accepting. Bouncing back to Login on a 401 would loop
-     against a server having a bad minute, so it is said on the screen. --}}
+     against a server having a bad minute, so it is said on the screen. */
 const sessionExpired=state(false)
 const difficulty=state(String(craft.route.params.difficulty ?? 'all'))
 const routeType=state(String(craft.route.params.routeType ?? 'all'))

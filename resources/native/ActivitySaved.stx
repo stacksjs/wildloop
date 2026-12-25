@@ -22,9 +22,9 @@ function logAnother() {
 
 onMount(() => {
   craft.navigation.setOptions({ title: 'Activity saved', largeTitle: false })
-  {{-- This screen asks the server for nothing — it is handed its figures by
+  /* This screen asks the server for nothing — it is handed its figures by
        the recorder — so without this it would show a signed-out viewer a
-       confirmation for an activity nobody saved. --}}
+       confirmation for an activity nobody saved. */
   void requireNativeAccount(craft, '/activity/saved')
 })
 </script>

@@ -101,11 +101,11 @@ async function submit() {
   }
 }
 
-{{-- A guest could fill in distance, time, elevation and a title and only be
+/* A guest could fill in distance, time, elevation and a title and only be
      told at Save that the app has nowhere to put it — the token is read in
      `save`, at the end. The same rule as Record: an account is a bearer the
      device still has a user for, since a revoked token outlives its session
-     and still reads as truthy. --}}
+     and still reads as truthy. */
 async function requireAccount(): Promise<void> {
   await requireNativeAccount(craft, '/activity/new')
 }
