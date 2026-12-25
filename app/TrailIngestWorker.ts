@@ -17,6 +17,7 @@
  * them the way it finds any pending shard, within one idle sleep at most.
  */
 
+import type { TrailSource } from './Ingest/types'
 import process from 'node:process'
 import { db } from '@stacksjs/orm'
 import { progress, runIngest, seedShards } from './Ingest/ingest'
@@ -150,8 +151,26 @@ async function waitForSchema(): Promise<void> {
 
 await waitForSchema()
 
-const seeded = await seedShards()
-console.log(`[ingest] ${seeded} shards known`)
+/**
+ * Sources that would not list their shards, asked again when the loop idles.
+ *
+ * One upstream answering 403 used to end the process here, and a service that
+ * exits on boot fails the whole deploy. Shards from earlier boots are already
+ * in the table, so the rest of the queue has work either way.
+ */
+let unseeded: TrailSource[] = []
+
+async function seed(only?: TrailSource[]): Promise<void> {
+  const refused: TrailSource[] = []
+  const seeded = await seedShards(only, (source, error) => {
+    refused.push(source)
+    console.error(`[ingest] could not list ${source} shards: ${error instanceof Error ? error.message : String(error)}`)
+  })
+  unseeded = refused
+  console.log(`[ingest] ${seeded} shards known`)
+}
+
+await seed()
 
 // Built once before the first batch. A batch can run for a long time, and a
 // catalog that is already fully synced may not change a trail for weeks, so
@@ -200,6 +219,8 @@ while (!stopping) {
   if (state.idle) {
     console.log(`[ingest] nothing to claim, sleeping ${IDLE_SLEEP_MS / 60000}m`)
     await waitForAbortableDelay(IDLE_SLEEP_MS, stopController.signal)
+    if (!stopping && unseeded.length > 0)
+      await seed(unseeded)
   }
 }
 

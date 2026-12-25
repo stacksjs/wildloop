@@ -109,13 +109,29 @@ export interface IngestProgress {
  * Safe to call on every boot: shard enumeration is deterministic, and the
  * insert ignores keys that are already there. New shards (a new park unit, a
  * new forest) therefore appear automatically without a migration.
+ *
+ * Listing a source's shards can mean asking its server. With `onError`, a
+ * source that refuses is reported and skipped; without it, the error throws.
  */
-export async function seedShards(only?: TrailSource[]): Promise<number> {
+export async function seedShards(
+  only?: TrailSource[],
+  onError?: (source: TrailSource, error: unknown) => void,
+): Promise<number> {
   const wanted = only?.length ? sources.filter(source => only.includes(source.source)) : sources
   let created = 0
 
   for (const adapter of wanted) {
-    const shards = await adapter.shards()
+    let shards: Awaited<ReturnType<typeof adapter.shards>>
+    try {
+      shards = await adapter.shards()
+    }
+    catch (error) {
+      if (!onError)
+        throw error
+      onError(adapter.source, error)
+      continue
+    }
+
     const now = new Date().toISOString()
 
     for (let i = 0; i < shards.length; i += WRITE_BATCH) {
