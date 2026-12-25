@@ -5,7 +5,7 @@ import { mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { ALERT_LABEL, openAlert, readAlert, resolveAlert } from '../../scripts/tiles/alert'
-import { assessTiles, versionTime } from '../../scripts/tiles/health'
+import { assessTiles, keyedTileJsonProblem, versionTime } from '../../scripts/tiles/health'
 
 const NOW = Date.UTC(2026, 10, 29, 12, 0) // Sunday 29 November 2026, 12:00 UTC: the weekly build's day
 const minutesAgo = (m: number): string => new Date(NOW - m * 60_000).toISOString()
@@ -210,5 +210,15 @@ describe('the pipeline wiring', () => {
     expect(failed.problems.map(p => p.kind)).toContain('host')
     expect(failed.alert?.title).toBe('Tiles: tiles.mapshq.org is unhealthy')
     expect(failed.alert?.body).toContain('HTTP 502')
+  })
+
+  it('fails the host probe when its tile links lose the key', () => {
+    const host = 'https://tiles.mapshq.org'
+    const link = `${host}/planet/20261223/{z}/{x}/{y}.pbf`
+    expect(keyedTileJsonProblem({ tiles: [`${link}?key=mapshq_pk_a`] }, host, 'mapshq_pk_a')).toBeNull()
+    expect(keyedTileJsonProblem({ tiles: [link] }, host, 'mapshq_pk_a')).toContain('do not carry the key')
+    expect(keyedTileJsonProblem({ tiles: [`${link}?key=mapshq_pk_b`] }, host, 'mapshq_pk_a')).toContain('do not carry the key')
+    expect(keyedTileJsonProblem({ tiles: ['https://tiles.wildloop.org/a/{z}/{x}/{y}.pbf'] }, host, 'mapshq_pk_a')).toContain('do not reference tiles.mapshq.org')
+    expect(keyedTileJsonProblem({}, host, 'mapshq_pk_a')).toContain('do not reference')
   })
 })
