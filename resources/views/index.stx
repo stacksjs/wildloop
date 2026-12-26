@@ -10,31 +10,26 @@
    * SEO for this page.
    *
    * `<script server>` because a crawler reads the HTML it is served and never
-   * runs the client script — tags set after hydration are tags nobody indexes.
+   * runs the client script: tags set after hydration are tags nobody indexes.
    * `useSeoMeta` rather than `useHead` because only the former reaches the
-   * composed document head from a page. And written out here rather than
-   * wrapped in a composable: the engine injects `useSeoMeta` into a page's own
-   * script scope and not into a module it imports, where it is simply
-   * undefined and the call fails without a word.
-   *
-   * URLs are absolute. A crawler resolves `og:image` against nothing, so a
-   * relative path is dropped and the link previews as a bare URL.
+   * composed document head from a page, and written inline because the engine
+   * injects `useSeoMeta` into the page scope only.
    */
   useSeoMeta({
-    title: 'Find your next adventure — Wildloop',
-    description: 'Half a million trails, live GPS tracking, segments and a social feed — and every closed loop you run claims territory somebody else can take back.',
+    title: 'Find your next adventure - Wildloop',
+    description: 'Half a million trails, live GPS tracking, fastest known times, and backyard ultras. Every closed loop you run claims territory somebody else can take back.',
     canonical: 'https://wildloop.org/',
     robots: 'index, follow, max-image-preview:large',
-    ogTitle: 'Find your next adventure — Wildloop',
-    ogDescription: 'Half a million trails, live GPS tracking, segments and a social feed — and every closed loop you run claims territory somebody else can take back.',
+    ogTitle: 'Find your next adventure - Wildloop',
+    ogDescription: 'Half a million trails, live GPS tracking, fastest known times, and backyard ultras. Every closed loop you run claims territory somebody else can take back.',
     ogType: 'website',
     ogUrl: 'https://wildloop.org/',
     ogImage: 'https://wildloop.org/images/social/og-default.jpg',
     ogSiteName: 'Wildloop',
     ogLocale: 'en_US',
     twitterCard: 'summary_large_image',
-    twitterTitle: 'Find your next adventure — Wildloop',
-    twitterDescription: 'Half a million trails, live GPS tracking, segments and a social feed — and every closed loop you run claims territory somebody else can take back.',
+    twitterTitle: 'Find your next adventure - Wildloop',
+    twitterDescription: 'Half a million trails, live GPS tracking, fastest known times, and backyard ultras. Every closed loop you run claims territory somebody else can take back.',
     twitterImage: 'https://wildloop.org/images/social/og-default.jpg',
   })
 
@@ -53,12 +48,10 @@
   import { routeShapeFor } from '../composables/useRouteShape'
   import { isStockTrailPhoto } from '../functions/stock-photos'
 
-
   const { canPrompt, installed, platform, promptInstall } = useAppInstall()
 
   // Last known production snapshot: render useful proof immediately, then
-  // replace it with the minute-cached live catalog response. A cold API used
-  // to leave three anonymous skeleton bars in the marketing page for 1s+.
+  // replace it with the minute-cached live catalog response.
   const coverage = state({
     total: 593188,
     countries: [
@@ -71,23 +64,12 @@
     sources: [],
   })
 
-  /**
-   * Mirrored through `derived` because the template's expression scope only
-   * resolves declarations made in this script — an imported signal called
-   * straight from the markup never evaluates.
-   *
-   * The name matters. A local that collides with an imported binding is
-   * renamed when the page is bundled (`locating` became `locating2`), and the
-   * markup keeps asking for the original — so the expression resolves to
-   * nothing and the button silently loses its label.
-   */
   const findingMe = derived(() => nearbyLocating())
 
   const search = state('')
   const featured = state([])
   const featuredLabel = state('Popular right now')
   const featuredLoading = state(true)
-  /** The shelf's route lines, by trail id, from the same answer as the trails. */
   const featuredRoutes = state({})
   const topTrails = state([])
   const topTrailsHeading = state('Top trails')
@@ -109,15 +91,6 @@
   const topCountries = derived(() => coverage().countries.slice(0, 12))
   const topRegions = derived(() => coverage().states.slice(0, 16))
 
-  /*
-   * Autocomplete. Suggestions come from Wildloop's own records only (regions,
-   * the places trails are recorded at, and trail names) via
-   * GET /api/search/suggest, so every one opens onto trails that exist.
-   *
-   * ARIA state is bound as the strings 'true' and 'false'. stx renders a bound
-   * boolean as a missing or empty attribute, which is not a valid value for
-   * aria-expanded or aria-selected.
-   */
   const suggestions = state([])
   const suggestOpen = state(false)
   const activeSuggestion = state(-1)
@@ -132,17 +105,8 @@
 
   let suggestToken = 0
   let heroFocused = false
-  /** The text the stored suggestions were fetched for. */
   let suggestionsFor = ''
 
-  /*
-   * A fixed set of rows, filled from `suggestions`, rather than a :for over
-   * the results. When a :for drops rows, stx removes their elements but keeps
-   * the effects that bound them, and each of those still runs on every later
-   * change, so a session of typing got steadily slower. Nine is the most the
-   * endpoint returns: four places and five trails. Once stacksjs/stx#1954 is
-   * fixed this can go back to a :for over `suggestions`.
-   */
   const suggestionSlots = [0, 1, 2, 3, 4, 5, 6, 7, 8]
   const NO_SUGGESTION = { kind: '', label: '', detail: '', href: '' }
 
@@ -150,18 +114,12 @@
     return suggestions()[slot] ?? NO_SUGGESTION
   }
 
-  /**
-   * A named handler, not `e => search.set(...)` inline. stx dropped that arrow
-   * form without a word, so the signal never saw a keystroke and every search
-   * arrived at /trails with nothing in it.
-   */
   function onHeroInput(value) {
     search.set(value)
     activeSuggestion.set(-1)
     pendingSuggestions.stop()
 
     if (value.trim().length < 2) {
-      // Invalidate any request still in flight so it cannot reopen the list.
       suggestToken++
       suggestions.set([])
       suggestionsFor = ''
@@ -172,30 +130,19 @@
     pendingSuggestions.start()
   }
 
-  /*
-   * One pending lookup, a pause after the last keystroke. `useTimeout` owns the
-   * handle and its `start()` stops a pending run first, so this file holds no
-   * timer. The callback reads the `search` signal rather than a captured value,
-   * because the callback is fixed when the timer is made.
-   */
   const pendingSuggestions = useTimeout(() => refreshSuggestions(search()), 200)
 
   async function refreshSuggestions(value) {
     const token = ++suggestToken
     const found = await fetchSearchSuggestions(value)
-    // A slower earlier lookup must not replace the list for newer text.
     if (token !== suggestToken)
       return
     suggestions.set(found)
     suggestionsFor = value
     activeSuggestion.set(-1)
-    // Only into a field that still has focus. A lookup that lands after the
-    // visitor tapped away opened the list over the page with nothing left to
-    // close it. The results are kept, so focusing again shows them.
     suggestOpen.set(found.length > 0 && heroFocused)
   }
 
-  /** Stop a debounced or in-flight lookup from reopening a list just closed. */
   function cancelSuggestionLookup() {
     pendingSuggestions.stop()
     suggestToken++
@@ -207,20 +154,11 @@
     activeSuggestion.set(-1)
   }
 
-  /**
-   * Keep the highlighted row visible. The list scrolls once there are more
-   * rows than fit, and aria-activedescendant moves the highlight without
-   * scrolling. Reached through the input's own form, not the document.
-   */
   function revealSuggestion(event, slot) {
     event?.target?.form?.querySelector?.(`#hero-suggestion-${slot}`)?.scrollIntoView?.({ block: 'nearest' })
   }
 
-  /** One handler for every key, since stx ignores key modifiers it does not know. */
   function onHeroKeydown(event) {
-    // Enter and the arrows belong to an input method while it is composing,
-    // confirming a conversion, not submitting. Safari reports that keydown
-    // after composition ends, as keyCode 229.
     if (event.isComposing || event.keyCode === 229)
       return
 
@@ -243,8 +181,6 @@
       revealSuggestion(event, activeSuggestion())
     }
     else if (event.key === 'Enter') {
-      // Handled here rather than left to the form, so Enter on a highlighted
-      // suggestion opens it instead of searching the half-typed text.
       event.preventDefault()
       if (open && activeSuggestion() >= 0)
         pickSuggestion(activeSuggestion())
@@ -252,8 +188,6 @@
         submitSearch()
     }
     else if (event.key === 'Escape') {
-      // Also when nothing is showing yet: Escape before the first lookup
-      // lands must stop that lookup opening the list.
       if (open)
         event.preventDefault()
       closeSuggestions()
@@ -265,18 +199,12 @@
     const value = search()
     if (value.trim().length < 2)
       return
-    // Reopen what is stored only if it was fetched for this text. Leaving the
-    // field cancels a lookup still pending, so what is stored can belong to
-    // earlier text ("co" results under "yos"), and that is fetched again.
     if (suggestionsFor === value)
       suggestOpen.set(suggestions().length > 0)
     else
       refreshSuggestions(value)
   }
 
-  // Closed a beat after blur, so a tap on a suggestion lands before the list
-  // it is in disappears. Tapping moves focus off the input first on touch.
-  // Skipped if focus came straight back, so it cannot cancel new typing.
   function onHeroBlur() {
     heroFocused = false
     pendingBlurClose.start()
@@ -287,7 +215,6 @@
       closeSuggestions()
   }, 150)
 
-  /** Bound with `.prevent` on mousedown, which keeps focus in the input on desktop. */
   function keepHeroFocus() {}
 
   function suggestionIcon(kind) {
@@ -318,26 +245,16 @@
     featuredLoading.set(true)
     try {
       const result = await queryTrails({ sort: 'featured', limit: 4, ...query })
-      // Lines first: the tiles read them as they render.
       featuredRoutes.set(result.geometryById ?? {})
       featured.set(result.trails)
-      // Named for what the API actually did: only a list it steered by this
-      // athlete's own trails gets to say "you may like".
       featuredLabel.set(result.personalized ? personalLabel : label)
     }
     catch {
-      // The homepage is not the place to shout about a catalog hiccup. An
-      // empty shelf simply does not render; every other section still works.
       featured.set([])
     }
     featuredLoading.set(false)
   }
 
-  /**
-   * A tile with no photo draws its route instead, which is the one picture of
-   * the trail the catalog nearly always has. Cached once drawn: the line for a
-   * trail does not change when the shelf reloads around it.
-   */
   const NO_TILE_ROUTE = { points: '', startX: 0, startY: 0, endX: 0, endY: 0, loop: true }
   const tileShapes = new Map()
 
@@ -352,7 +269,6 @@
     return shape
   }
 
-  /** One of four contour layouts, so a shelf of photo-less tiles is not one tile four times. */
   function tileTopo(trail) {
     return `trail-tile-blank wl-topo wl-topo-${Math.abs(Number(trail?.id) || 0) % 4}`
   }
@@ -361,23 +277,14 @@
     return isStockTrailPhoto(trail?.image)
   }
 
-  /** Load the shelf for a place, however that place was arrived at. */
   function loadFeaturedNear(place) {
     return loadFeatured(
-      // Ranked around the visitor by how good and how close each trail is,
-      // and for a signed-in athlete by the kind of trail they already do,
-      // less the ones they know. It used to ask for "top rated", which with
-      // almost nothing rated was the longest routes in an 80-mile box.
       { lat: place.lat, lng: place.lng, radius: 40, sort: 'recommended' },
       place.source === 'gps' ? 'Local favorites near you' : `Local favorites near ${place.label}`,
       place.source === 'gps' ? 'Trails you may like near you' : `Trails you may like near ${place.label}`,
     )
   }
 
-  // A precise position costs a permission prompt, so it is only ever asked for
-  // when somebody presses the button. The coarse fix behind `resolveNearby`
-  // needs no prompt and is resolved on mount, which is why the shelf is
-  // usually already local before anyone clicks anything.
   async function findNearMe() {
     const place = await locatePrecisely()
     if (place)
@@ -411,35 +318,20 @@
   const sampleStory = activitySharePreview(sampleActivity, sampleRoute, 'story')
 
   onMount(() => {
-    // The landing page is an acquisition surface: it exists to be found by
-    // someone who has never heard of Wildloop. Nobody opens an app to read
-    // one, so the shell goes straight to the Feed and leaves this page to the
-    // web, where it earns its keep.
     if (isNativeMobile()) {
       navigate('/feed')
       return
     }
 
-    // The bridge may still be installing, in which case the check above ran
-    // too early. Ask again once it answers, and leave the page as it is in a
-    // browser — where this hero is the whole point.
     void nativeShellReady().then((native) => {
       if (native)
         navigate('/feed')
     })
 
-    // Resolve where the visitor is before choosing what to put on the shelf.
-    // A remembered or edge-derived fix costs no prompt, so the first thing
-    // most people see is already their own area rather than a national list
-    // they then have to narrow by hand.
     void resolveNearby().then((place) => {
       return place ? loadFeaturedNear(place) : loadFeatured({}, 'Popular right now')
     })
 
-    // Keep the catalog refresh behind the hero/runtime critical path. The
-    // snapshot above is already useful and the live value is supplementary.
-    // Through `useTimeout` rather than a bare `setTimeout`, so the pending run
-    // has a handle the page can stop.
     deferredCatalogRefresh.start()
   })
 
@@ -448,9 +340,6 @@
       if (value.total > 0)
         coverage.set(value)
     })
-    // Around the visitor when the page knows where that is — the same fix the
-    // shelf above opened on, already resolved and remembered, so this costs no
-    // second lookup. The national list is for somebody nowhere.
     void resolveNearby()
       .then(place => queryTrails(place
         ? { lat: place.lat, lng: place.lng, radius: 60, sort: 'popular', limit: 14 }
@@ -463,15 +352,10 @@
   }, 600)
 </script>
 
-<div class="marketing-page">
+<div class="marketing-page overflow-x-clip bg-[#f4f6f3] text-[#102019] dark:bg-[#0b1411] dark:text-[#e8f0eb]">
 
-  {{-- ── Above the fold ─────────────────────────────────────────────────────
-       One photograph, one promise, one search box. Everything else on this
-       page is below the fold on purpose: the first thing a visitor wants is
-       somewhere to go this weekend, not a feature list. --}}
-  {{-- `data-nav-overlay` tells the nav it is sitting on a photograph, so it
-       draws itself transparent until the first scroll. See components/nav. --}}
-  <section class="hero-stage" data-nav-overlay>
+  {{-- Above the fold: full-bleed ridge photography, concise promise, SearchHQ autocomplete --}}
+  <section class="hero-stage relative z-[1] grid place-items-center overflow-x-clip bg-[#07110f]" data-nav-overlay>
     <Image
       src="/images/marketing/wildloop-ridge-runner.jpg"
       alt=""
@@ -483,10 +367,13 @@
       class="hero-photo"
     />
 
-    <div class="hero-inner">
-      <h1 class="hero-title">Find your next adventure</h1>
+    <div class="hero-inner w-full max-w-[46rem] px-5 pb-16 pt-20 text-center sm:pt-24">
+      <h1 class="hero-title font-display font-bold tracking-[-0.045em] text-white">Find your next adventure</h1>
+      <p class="mx-auto mt-4 max-w-[44ch] text-base leading-relaxed text-white/90 sm:text-lg [text-shadow:0_1px_14px_rgb(4_12_10/55%)]">
+        Half a million trails, live GPS tracking, and closed-loop territory you actually earn.
+      </p>
 
-      <form @submit="submitSearch($event)" class="hero-search" role="search">
+      <form @submit="submitSearch($event)" class="hero-search mt-8" role="search">
         <label for="hero-search-input" class="sr-only">Search by city, park, or trail name</label>
         <span class="hero-search-icon" aria-hidden="true"><i class="i-lucide-search h-5 w-5"></i></span>
         <input
@@ -510,7 +397,7 @@
           spellcheck="false"
           enterkeyhint="search"
         />
-        <button type="submit" class="hero-search-go">Search</button>
+        <button type="submit" class="hero-search-go whitespace-nowrap">Search</button>
 
         <ul
           id="hero-suggestions"
@@ -520,8 +407,6 @@
           hidden
           x-hidden="suggestionsExpanded() !== 'true'"
         >
-          {{-- `hidden` above holds until the script binds, so the empty list
-               does not paint as a white bar under the field while it loads. --}}
           <template :for="slot in suggestionSlots">
             <li
               x-id="'hero-suggestion-' + slot"
@@ -544,38 +429,45 @@
       </form>
       <p class="sr-only" aria-live="polite">{{ suggestionStatus() }}</p>
 
-      <div class="hero-links">
-        <button type="button" @click="findNearMe()" x-disabled="findingMe()">
-          {{ findingMe() ? 'Finding you…' : 'Explore nearby trails' }}
+      <div class="hero-links mt-6 flex flex-wrap justify-center gap-x-7 gap-y-2">
+        <button type="button" @click="findNearMe()" x-disabled="findingMe()" class="inline-flex items-center gap-1.5 text-sm font-semibold text-white underline underline-offset-4 transition hover:text-emerald-300 disabled:opacity-70 sm:text-base">
+          <i class="i-lucide-locate-fixed h-4 w-4" aria-hidden="true"></i>
+          {{ findingMe() ? 'Finding you...' : 'Explore nearby trails' }}
         </button>
-        <StxLink to="/routes">Create a route</StxLink>
+        <StxLink to="/routes" class="inline-flex items-center gap-1.5 text-sm font-semibold text-white underline underline-offset-4 transition hover:text-emerald-300 sm:text-base">
+          <i class="i-lucide-route h-4 w-4" aria-hidden="true"></i>
+          Create a route
+        </StxLink>
+        <StxLink to="/search" class="inline-flex items-center gap-1.5 text-sm font-semibold text-white/90 underline underline-offset-4 transition hover:text-emerald-300 sm:text-base">
+          Search everything
+        </StxLink>
       </div>
     </div>
   </section>
 
-  {{-- ── Local favorites ──────────────────────────────────────────────────── --}}
-  <section class="section-paper">
+  {{-- Local favorites trail shelf --}}
+  <section class="bg-[#f4f6f3] dark:bg-[#0b1411]">
     <div class="mx-auto max-w-7xl px-4 py-14 sm:px-6 lg:px-8 lg:py-16">
       <div class="flex flex-wrap items-baseline justify-between gap-3">
         <h2 class="font-display text-2xl font-bold tracking-[-0.03em] sm:text-3xl">{{ featuredLabel }}</h2>
-        <StxLink to="/trails" class="text-sm font-semibold text-emerald-700 underline underline-offset-4 dark:text-emerald-400">See all trails</StxLink>
+        <StxLink to="/trails" class="inline-flex items-center gap-1 text-sm font-semibold text-emerald-700 underline underline-offset-4 transition hover:text-emerald-800 dark:text-emerald-400 dark:hover:text-emerald-300">
+          See all trails
+          <i class="i-lucide-arrow-right h-4 w-4" aria-hidden="true"></i>
+        </StxLink>
       </div>
 
-      {{-- A swipeable shelf on a phone, where four full-width tiles stacked
-           cost four screens of scrolling before anything else on the page; a
-           grid from `sm` up. --}}
-      <div class="wl-shelf -mx-4 mt-7 flex snap-x snap-mandatory gap-4 overflow-x-auto px-4 pb-2 sm:mx-0 sm:grid sm:snap-none sm:grid-cols-2 sm:gap-5 sm:overflow-visible sm:px-0 sm:pb-0 lg:grid-cols-4">
+      <div class="wl-shelf -mx-4 mt-7 flex snap-x snap-mandatory gap-4 overflow-x-auto px-4 pb-2 sm:mx-0 sm:grid sm:snap-none sm:grid-cols-2 sm:gap-6 sm:overflow-visible sm:px-0 sm:pb-0 lg:grid-cols-4">
         <template :if="featuredLoading() && featured().length === 0">
-          <div class="trail-tile w-[78%] shrink-0 animate-pulse sm:w-auto"><div class="trail-tile-photo bg-slate-200 dark:bg-slate-700"></div><div class="mt-3 h-4 w-3/4 rounded bg-slate-200 dark:bg-slate-700"></div><div class="mt-2 h-3 w-1/2 rounded bg-slate-200 dark:bg-slate-700"></div></div>
-          <div class="trail-tile w-[78%] shrink-0 animate-pulse sm:w-auto"><div class="trail-tile-photo bg-slate-200 dark:bg-slate-700"></div><div class="mt-3 h-4 w-2/3 rounded bg-slate-200 dark:bg-slate-700"></div><div class="mt-2 h-3 w-2/5 rounded bg-slate-200 dark:bg-slate-700"></div></div>
-          <div class="trail-tile w-[78%] shrink-0 animate-pulse sm:w-auto"><div class="trail-tile-photo bg-slate-200 dark:bg-slate-700"></div><div class="mt-3 h-4 w-4/5 rounded bg-slate-200 dark:bg-slate-700"></div><div class="mt-2 h-3 w-1/2 rounded bg-slate-200 dark:bg-slate-700"></div></div>
-          <div class="trail-tile w-[78%] shrink-0 animate-pulse sm:w-auto"><div class="trail-tile-photo bg-slate-200 dark:bg-slate-700"></div><div class="mt-3 h-4 w-3/5 rounded bg-slate-200 dark:bg-slate-700"></div><div class="mt-2 h-3 w-2/5 rounded bg-slate-200 dark:bg-slate-700"></div></div>
+          <div class="w-[78%] shrink-0 sm:w-auto"><div class="aspect-[4/3] rounded-2xl skeleton"></div><div class="mt-3 h-4 w-3/4 rounded skeleton"></div><div class="mt-2 h-3 w-1/2 rounded skeleton"></div></div>
+          <div class="w-[78%] shrink-0 sm:w-auto"><div class="aspect-[4/3] rounded-2xl skeleton"></div><div class="mt-3 h-4 w-2/3 rounded skeleton"></div><div class="mt-2 h-3 w-2/5 rounded skeleton"></div></div>
+          <div class="w-[78%] shrink-0 sm:w-auto"><div class="aspect-[4/3] rounded-2xl skeleton"></div><div class="mt-3 h-4 w-4/5 rounded skeleton"></div><div class="mt-2 h-3 w-1/2 rounded skeleton"></div></div>
+          <div class="w-[78%] shrink-0 sm:w-auto"><div class="aspect-[4/3] rounded-2xl skeleton"></div><div class="mt-3 h-4 w-3/5 rounded skeleton"></div><div class="mt-2 h-3 w-2/5 rounded skeleton"></div></div>
         </template>
 
         <template :for="trail in featured">
-          <StxLink x-to="'/trail/' + trail.id" class="trail-tile group w-[78%] min-w-0 shrink-0 snap-start sm:w-auto">
-            <div class="trail-tile-photo">
-              <Image :if="trail.image" x-src="trail.image" x-alt="tilePhotoIllustrative(trail) ? 'Illustrative landscape' : trail.coverScope === 'area' ? 'Photo of ' + trail.coverPlace + ' area' : trail.name" width="640" height="480" sizes="(max-width: 768px) 100vw, 33vw" placeholder="blur" class="h-full w-full object-cover transition duration-500 group-hover:scale-[1.04]" />
+          <StxLink x-to="'/trail/' + trail.id" class="group block w-[78%] min-w-0 shrink-0 snap-start sm:w-auto">
+            <div class="relative aspect-[4/3] overflow-hidden rounded-2xl bg-slate-200/70 ring-1 ring-slate-900/5 transition duration-300 group-hover:-translate-y-0.5 group-hover:shadow-lg dark:bg-slate-800/80 dark:ring-white/10">
+              <Image :if="trail.image" x-src="trail.image" x-alt="tilePhotoIllustrative(trail) ? 'Illustrative landscape' : trail.coverScope === 'area' ? 'Photo of ' + trail.coverPlace + ' area' : trail.name" width="640" height="480" sizes="(max-width: 768px) 80vw, 25vw" placeholder="blur" class="h-full w-full object-cover transition duration-500 group-hover:scale-[1.04]" />
               <div :if="!trail.image" x-class="tileTopo(trail)" aria-hidden="true">
                 <svg :if="tileRoute(trail.id).points !== ''" viewBox="0 0 160 120" class="absolute inset-0 h-full w-full">
                   <polyline x-points="tileRoute(trail.id).points" class="wl-route-casing" />
@@ -585,357 +477,356 @@
                 </svg>
                 <i :if="tileRoute(trail.id).points === ''" class="i-lucide-mountain h-10 w-10"></i>
               </div>
-              <span :if="tilePhotoIllustrative(trail)" class="absolute bottom-3 right-3 rounded-full bg-slate-900/70 px-2 py-0.5 text-[10px] font-medium text-white backdrop-blur-sm">Illustrative</span>
-              <span :if="trail.coverScope === 'area'" class="absolute bottom-3 right-3 rounded-full bg-slate-900/70 px-2 py-0.5 text-[10px] font-medium text-white backdrop-blur-sm">Area photo</span>
-              {{-- The tile is one link, so the licence is named here and
-                   linked on the trail page it opens. --}}
-              <span :if="trail.coverCredit" class="absolute bottom-3 left-3 max-w-[80%] truncate rounded-full bg-slate-900/70 px-2 py-0.5 text-[10px] font-medium text-white backdrop-blur-sm">{{ 'Photo by ' + trail.coverCredit + (trail.coverLicense ? ' · ' + trail.coverLicense : '') }}</span>
             </div>
-            <h3 class="mt-3 truncate font-semibold transition group-hover:text-emerald-700 dark:group-hover:text-emerald-300">{{ trail.name }}</h3>
-            <p class="mt-0.5 truncate text-sm text-current/55">{{ trail.location || trail.managedBy || '—' }}</p>
-            <p class="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-current/70">
-              <span class="inline-flex items-center gap-1 font-semibold">
-                <i class="i-lucide-star h-3.5 w-3.5 text-amber-500" aria-hidden="true"></i>{{ trail.rating ? trail.rating.toFixed(1) : '—' }}
+            <h3 class="mt-3 truncate font-semibold text-slate-900 transition group-hover:text-emerald-700 dark:text-white dark:group-hover:text-emerald-300">{{ trail.name }}</h3>
+            <p class="mt-0.5 truncate text-sm text-slate-500 dark:text-slate-400">{{ trail.location || trail.managedBy || '-' }}</p>
+            <p class="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-slate-600 dark:text-slate-300">
+              <span class="inline-flex items-center gap-1 font-semibold tabular-nums">
+                <i class="i-lucide-star h-3.5 w-3.5 text-amber-500" aria-hidden="true"></i>{{ trail.rating ? trail.rating.toFixed(1) : '-' }}
               </span>
               <span aria-hidden="true">·</span>
               <span class="inline-flex items-center gap-1.5 capitalize">
                 <span x-class="'h-2.5 w-2.5 rounded-[3px] difficulty-' + trail.difficulty" aria-hidden="true"></span>{{ trail.difficultyLabel }}
               </span>
               <span aria-hidden="true">·</span>
-              <span class="tabular-nums">{{ trail.distance.toFixed(1) + ' mi' }}</span>
-              <span :if="trail.estimatedTime" aria-hidden="true">·</span>
-              <span :if="trail.estimatedTime" class="tabular-nums">{{ trail.estimatedTime }}</span>
+              <span class="font-mono text-xs tabular-nums">{{ trail.distance.toFixed(1) + ' mi' }}</span>
+              <span :if="trail.estimatedTime" class="font-mono text-xs text-slate-500 tabular-nums dark:text-slate-400">{{ trail.estimatedTime }}</span>
+            </p>
+            <p :if="trail.coverCredit || tilePhotoIllustrative(trail) || trail.coverScope === 'area'" class="mt-1 truncate text-[11px] text-slate-400 dark:text-slate-500">
+              {{ trail.coverCredit ? 'Photo by ' + trail.coverCredit + (trail.coverLicense ? ' (' + trail.coverLicense + ')' : '') : tilePhotoIllustrative(trail) ? 'Illustrative photo' : 'Area photo' }}
             </p>
           </StxLink>
         </template>
 
-        <p :if="!featuredLoading() && featured().length === 0" class="text-sm text-current/60">
+        <p :if="!featuredLoading() && featured().length === 0" class="text-sm text-slate-600 dark:text-slate-400">
           The catalog is not reachable right now.
-          <StxLink to="/trails" class="underline underline-offset-2">Try the full trail search</StxLink>.
+          <StxLink to="/trails" class="font-semibold text-emerald-700 underline underline-offset-2 dark:text-emerald-400">Try the full trail search</StxLink>.
         </p>
       </div>
     </div>
   </section>
 
-  <section class="data-ribbon border-y border-emerald-950/10 dark:border-white/10">
-    <div class="mx-auto grid max-w-7xl grid-cols-2 gap-x-6 gap-y-9 px-4 py-10 sm:px-6 lg:grid-cols-[1.35fr_1fr_1fr_1.35fr] lg:px-8">
+  {{-- Live catalog proof strip --}}
+  <section class="border-y border-emerald-950/10 bg-[#ddeae2] dark:border-white/10 dark:bg-[#10221c]">
+    <div class="mx-auto grid max-w-7xl grid-cols-2 gap-x-6 gap-y-8 px-4 py-10 sm:px-6 lg:grid-cols-[1.25fr_0.9fr_0.9fr_1.45fr] lg:items-center lg:px-8">
       <div>
-        <p class="font-display text-3xl font-bold tabular-nums tracking-tight">{{ trailCount().toLocaleString() }}</p>
-        <p class="mt-1 text-sm text-current/60">Trails ready to explore</p>
+        <p class="font-display text-3xl font-bold tabular-nums tracking-tight sm:text-4xl">{{ trailCount().toLocaleString() }}</p>
+        <p class="mt-1 text-sm text-slate-600 dark:text-slate-400">Trails ready to explore</p>
       </div>
       <div>
-        <p class="font-display text-3xl font-bold tabular-nums tracking-tight">{{ countryCount() }}</p>
-        <p class="mt-1 text-sm text-current/60">Countries covered</p>
+        <p class="font-display text-3xl font-bold tabular-nums tracking-tight sm:text-4xl">{{ countryCount() }}</p>
+        <p class="mt-1 text-sm text-slate-600 dark:text-slate-400">Countries covered</p>
       </div>
       <div>
-        <p class="font-display text-3xl font-bold tabular-nums tracking-tight">{{ regionCount() }}</p>
-        <p class="mt-1 text-sm text-current/60">States and regions</p>
+        <p class="font-display text-3xl font-bold tabular-nums tracking-tight sm:text-4xl">{{ regionCount() }}</p>
+        <p class="mt-1 text-sm text-slate-600 dark:text-slate-400">States and regions</p>
       </div>
-      <div class="col-span-2 lg:col-span-1">
+      <div class="col-span-2 lg:col-span-1 lg:border-l lg:border-emerald-950/15 lg:pl-8 dark:lg:border-white/10">
         <p class="font-display text-xl font-bold tracking-tight">One map. Three reasons to move.</p>
-        <p class="mt-1 text-sm leading-relaxed text-current/60">Train for yourself, hold the terrain around you, then go after the clock.</p>
+        <p class="mt-1 text-sm leading-relaxed text-slate-600 dark:text-slate-400">Discover real trails, hold the terrain inside your loops, and race the clock.</p>
       </div>
     </div>
   </section>
 
-  {{-- ── Territory ──────────────────────────────────────────────────────── --}}
-  <section class="section-paper">
-    <div class="mx-auto grid max-w-7xl gap-12 px-4 py-20 sm:px-6 lg:grid-cols-[0.78fr_1.22fr] lg:items-center lg:gap-20 lg:px-8 lg:py-28">
-      <div class="section-rise">
-        <p class="section-kicker">Territory changes everything</p>
-        <h2 class="mt-4 max-w-[12ch] font-display text-4xl font-bold leading-[0.98] tracking-[-0.045em] sm:text-5xl">Your route is the border.</h2>
-        <p class="mt-6 max-w-[34rem] text-lg leading-relaxed text-current/65">Close the loop and the land inside becomes yours. Keep moving to hold it, or take ground from somebody else.</p>
-        <div class="mt-8 grid gap-5 sm:grid-cols-2 lg:grid-cols-1 xl:grid-cols-2">
-          <div class="feature-rule">
-            <i class="i-lucide-scan-line h-5 w-5 text-emerald-600 dark:text-emerald-400" aria-hidden="true"></i>
-            <div>
-              <h3 class="font-bold">GPS drawn</h3>
-              <p class="mt-1 text-sm leading-relaxed text-current/60">No arbitrary hexes. The line you travel determines what you capture.</p>
-            </div>
-          </div>
-          <div class="feature-rule">
-            <i class="i-lucide-shield-check h-5 w-5 text-emerald-600 dark:text-emerald-400" aria-hidden="true"></i>
-            <div>
-              <h3 class="font-bold">Effort verified</h3>
-              <p class="mt-1 text-sm leading-relaxed text-current/60">Impossible speeds, teleporting tracks, and open routes do not score.</p>
-            </div>
-          </div>
-        </div>
-      </div>
-
-      <div class="territory-plot section-rise" role="img" aria-label="A closed running route enclosing captured territory">
-        <svg viewBox="0 0 760 620" aria-hidden="true">
-          <g class="plot-contours" fill="none" stroke="currentColor">
-            <path d="M-40 154 C112 18 238 230 390 102 S696 54 820 168" />
-            <path d="M-70 250 C114 112 264 330 420 202 S690 138 826 250" />
-            <path d="M-24 440 C122 302 294 530 454 386 S708 318 820 424" />
-            <path d="M-36 532 C120 406 282 604 450 496 S706 422 820 518" />
-          </g>
-          <path class="territory-fill" d="M167 393 C109 306 152 184 269 151 C382 120 540 184 589 279 C635 369 554 482 420 503 C304 522 217 469 167 393 Z" />
-          <path class="territory-route-shadow" d="M167 393 C109 306 152 184 269 151 C382 120 540 184 589 279 C635 369 554 482 420 503 C304 522 217 469 167 393 Z" />
-          <path class="territory-route" d="M167 393 C109 306 152 184 269 151 C382 120 540 184 589 279 C635 369 554 482 420 503 C304 522 217 469 167 393 Z" />
-          <circle cx="167" cy="393" r="13" class="territory-start" />
-        </svg>
-        <div class="plot-caption">
-          <span>Closed loop</span>
-          <strong>2.7 km² captured</strong>
-        </div>
-      </div>
-    </div>
-  </section>
-
-  {{-- ── Records ──────────────────────────────────────────────────────────── --}}
-  <section class="section-muted">
-    <div class="mx-auto grid max-w-7xl gap-12 px-4 py-20 sm:px-6 lg:grid-cols-[1.02fr_0.98fr] lg:items-center lg:gap-20 lg:px-8 lg:py-28">
-      <div class="section-rise">
-        <p class="section-kicker">Fastest known times</p>
-        <h2 class="mt-4 max-w-[13ch] font-display text-4xl font-bold leading-[0.98] tracking-[-0.045em] sm:text-5xl">Every route keeps a record.</h2>
-        <p class="mt-6 max-w-[34rem] text-lg leading-relaxed text-current/65">
-          Not who ran the most miles this week — who covered <em>this</em> route fastest. Elapsed time from the trailhead,
-          filed under the rules it was run by, and checked against the GPS trace before it stands.
-        </p>
-        <div class="mt-8 grid gap-5 sm:grid-cols-2 lg:grid-cols-1 xl:grid-cols-2">
-          <div class="feature-rule">
-            <i class="i-lucide-backpack h-5 w-5 text-emerald-600 dark:text-emerald-400" aria-hidden="true"></i>
-            <div>
-              <h3 class="font-bold">Three styles, three boards</h3>
-              <p class="mt-1 text-sm leading-relaxed text-current/60">Supported, self-supported, unsupported. A crewed time never sits next to one somebody carried.</p>
-            </div>
-          </div>
-          <div class="feature-rule">
-            <i class="i-lucide-file-check h-5 w-5 text-emerald-600 dark:text-emerald-400" aria-hidden="true"></i>
-            <div>
-              <h3 class="font-bold">Verified by a person</h3>
-              <p class="mt-1 text-sm leading-relaxed text-current/60">Every claim needs a trace, and a human reads it. Nothing is accepted automatically.</p>
-            </div>
-          </div>
-          <div class="feature-rule">
-            <i class="i-lucide-radio-tower h-5 w-5 text-emerald-600 dark:text-emerald-400" aria-hidden="true"></i>
-            <div>
-              <h3 class="font-bold">Watch it happen</h3>
-              <p class="mt-1 text-sm leading-relaxed text-current/60">Announce an attempt before you start and it goes on the tracking board, tracker link and all.</p>
-            </div>
-          </div>
-          <div class="feature-rule">
-            <i class="i-lucide-notebook-pen h-5 w-5 text-emerald-600 dark:text-emerald-400" aria-hidden="true"></i>
-            <div>
-              <h3 class="font-bold">The story too</h3>
-              <p class="mt-1 text-sm leading-relaxed text-current/60">A trip report sits with the time, so the route page is still worth reading a year later.</p>
-            </div>
-          </div>
-        </div>
-        <div class="mt-9 flex flex-col gap-3 sm:flex-row">
-          <StxLink to="/records" class="btn-primary inline-flex items-center justify-center gap-2 px-7 py-3.5 text-sm font-bold active:scale-[0.98]">
-            Browse the records
-            <i class="i-lucide-arrow-right h-4 w-4" aria-hidden="true"></i>
-          </StxLink>
-          <StxLink to="/trails" class="inline-flex items-center justify-center gap-2 rounded-full border border-current/20 px-7 py-3.5 text-sm font-bold transition hover:border-emerald-500 hover:text-emerald-700 active:scale-[0.98] dark:hover:text-emerald-300">
-            Claim one
-          </StxLink>
-        </div>
-      </div>
-
-      <div class="record-board section-rise" aria-hidden="true">
-        <div class="record-board-head">
-          <div>
-            <p class="record-route">Lost Coast Traverse</p>
-            <p class="record-meta">24.6 mi · 3,100 ft · point to point</p>
-          </div>
-          <span class="record-crown"><i class="i-lucide-crown h-3.5 w-3.5"></i>FKT</span>
-        </div>
-
-        <p class="record-group">Men's · Unsupported</p>
-        <div class="record-row"><span class="record-rank">1</span><span class="record-name">Harvey Lewis</span><span class="record-note">verified</span><span class="record-time">7h 24m</span></div>
-        <div class="record-row"><span class="record-rank">2</span><span class="record-name">Pawel Dregan</span><span class="record-note">verified</span><span class="record-time">8h 06m</span></div>
-        <div class="record-row"><span class="record-rank">3</span><span class="record-name">Kim Gottwald</span><span class="record-note">verified</span><span class="record-time">8h 36m</span></div>
-
-        <p class="record-group">Men's · Supported</p>
-        <div class="record-row"><span class="record-rank">1</span><span class="record-name">Mark Dowdle</span><span class="record-note record-pending">pending review</span><span class="record-time">6h 54m</span></div>
-
-        <p class="record-live"><span></span>Ana Ferreira is on the route — started 4h 12m ago</p>
-      </div>
-    </div>
-  </section>
-
-  {{-- ── Live events ──────────────────────────────────────────────────────── --}}
-  <section class="live-stage">
-    <div class="mx-auto grid max-w-7xl gap-12 px-4 py-20 sm:px-6 lg:grid-cols-[1.1fr_0.9fr] lg:items-center lg:gap-20 lg:px-8 lg:py-28">
-      <div class="section-rise">
-        <p class="section-kicker text-emerald-300">Live from the yard</p>
-        <h2 class="mt-4 max-w-[14ch] font-display text-4xl font-bold leading-[0.98] tracking-[-0.045em] text-[#eff6f2] sm:text-5xl">Backyard ultras, lap by lap.</h2>
-        <p class="mt-6 max-w-[34rem] text-lg leading-relaxed text-[#a9bab2]">
-          A yard every hour until one runner is left. Wildloop runs the corral clock, records each lap as it lands, and publishes
-          the standings live — so anyone with the link can watch the field shrink from wherever they are.
-        </p>
-        <ul class="mt-8 space-y-4 text-sm font-semibold text-[#dce7e1]">
-          <li class="flex items-center gap-3"><i class="i-lucide-timer h-4 w-4 text-emerald-400" aria-hidden="true"></i> Corral clock counts down to every start</li>
-          <li class="flex items-center gap-3"><i class="i-lucide-radio h-4 w-4 text-emerald-400" aria-hidden="true"></i> Laps report themselves straight from the recorder</li>
-          <li class="flex items-center gap-3"><i class="i-lucide-users h-4 w-4 text-emerald-400" aria-hidden="true"></i> Crew and spectators follow without an account</li>
-        </ul>
-        <div class="mt-9 flex flex-col gap-3 sm:flex-row">
-          <StxLink to="/events" class="inline-flex items-center justify-center gap-2 rounded-full bg-emerald-500 px-7 py-3.5 text-sm font-bold text-[#07110f] transition hover:bg-emerald-400 active:scale-[0.98]">
-            Watch a live event
-            <i class="i-lucide-arrow-right h-4 w-4" aria-hidden="true"></i>
-          </StxLink>
-          <StxLink to="/events" class="inline-flex items-center justify-center gap-2 rounded-full border border-[#7d9188]/45 px-7 py-3.5 text-sm font-bold text-[#eef4f0] transition hover:border-emerald-400 hover:text-emerald-300 active:scale-[0.98]">
-            Host your own
-          </StxLink>
-        </div>
-      </div>
-
-      <div class="yard-board section-rise" aria-hidden="true">
-        <div class="yard-board-head">
-          <span class="yard-live"><span></span>LIVE</span>
-          <span class="yard-clock">Yard 14 · 41:08 to go</span>
-        </div>
-        <div class="yard-row"><span class="yard-rank">1</span><span class="yard-name">Dana Whitfield</span><span class="yard-yards">14 yards</span><span class="yard-state yard-in">In</span></div>
-        <div class="yard-row"><span class="yard-rank">2</span><span class="yard-name">Ade Okonjo</span><span class="yard-yards">14 yards</span><span class="yard-state yard-in">In</span></div>
-        <div class="yard-row"><span class="yard-rank">3</span><span class="yard-name">Marta Ferrán</span><span class="yard-yards">14 yards</span><span class="yard-state yard-in">In</span></div>
-        <div class="yard-row"><span class="yard-rank">4</span><span class="yard-name">Sam Petersen</span><span class="yard-yards">13 yards</span><span class="yard-state yard-out">Timed out</span></div>
-        <div class="yard-row"><span class="yard-rank">5</span><span class="yard-name">Iris Lindqvist</span><span class="yard-yards">11 yards</span><span class="yard-state yard-out">Timed out</span></div>
-        <p class="yard-foot">58.3 mi covered · 3 of 24 still in</p>
-      </div>
-    </div>
-  </section>
-
-  {{-- ── Product ──────────────────────────────────────────────────────────── --}}
-  <section class="section-muted">
+  {{-- Bento showcase: Territory + Trail Planning + Watch Sync (4 exact cells, rich visual diversity) --}}
+  <section class="bg-[#eaf0ec] dark:bg-[#0f1b17]">
     <div class="mx-auto max-w-7xl px-4 py-20 sm:px-6 lg:px-8 lg:py-28">
-      <div class="grid gap-5 md:auto-rows-[190px] md:grid-cols-12">
-        <div class="bento-copy md:col-span-7 md:row-span-2">
-          <i class="i-lucide-map h-7 w-7 text-emerald-600 dark:text-emerald-400" aria-hidden="true"></i>
+      <div class="section-rise max-w-2xl">
+        <p class="text-xs font-bold uppercase tracking-[0.16em] text-emerald-700 dark:text-emerald-400">Built for the trail</p>
+        <h2 class="mt-3 font-display text-4xl font-bold leading-[1.02] tracking-[-0.04em] sm:text-5xl">Your route is the border.</h2>
+        <p class="mt-4 max-w-[54ch] text-base leading-relaxed text-slate-600 sm:text-lg dark:text-slate-400">
+          Close a GPS loop and the ground inside becomes yours. No arbitrary hexes: your actual track sets the boundary, verified for real effort.
+        </p>
+      </div>
+
+      <div class="mt-12 grid grid-cols-1 gap-5 md:grid-cols-12">
+        {{-- Cell 1: Aerial headland loop photography + territory feature --}}
+        <article class="section-rise overflow-hidden rounded-3xl border border-slate-200/80 bg-white shadow-sm md:col-span-7 dark:border-slate-800 dark:bg-[#13221d]">
+          <div class="aspect-[4/3] overflow-hidden sm:aspect-[16/10]">
+            <Image
+              src="/images/marketing/wildloop-territory-aerial.jpg"
+              alt="Aerial view of a singletrack running loop winding across misty coastal emerald headlands above an ocean cove"
+              width="1152"
+              height="864"
+              sizes="(max-width: 768px) 100vw, 58vw"
+              priority
+              class="h-full w-full object-cover"
+            />
+          </div>
+          <div class="flex flex-col gap-4 p-6 sm:flex-row sm:items-end sm:justify-between sm:p-8">
+            <div class="max-w-md">
+              <h3 class="font-display text-2xl font-bold tracking-tight text-slate-900 dark:text-white">GPS-drawn territory</h3>
+              <p class="mt-2 text-sm leading-relaxed text-slate-600 dark:text-slate-400">
+                Keep moving to hold ground, or run through a rival's loop to claim part of it. Impossible speeds and teleporting tracks never score.
+              </p>
+            </div>
+            <StxLink to="/territories" class="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full bg-emerald-600 px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-emerald-700 active:scale-[0.98]">
+              Open territory map
+              <i class="i-lucide-arrow-right h-4 w-4" aria-hidden="true"></i>
+            </StxLink>
+          </div>
+        </article>
+
+        {{-- Cell 2: Deep forest overhead trail photography --}}
+        <article class="section-rise relative overflow-hidden rounded-3xl border border-slate-200/80 bg-[#0d1c17] md:col-span-5 dark:border-slate-800">
+          <Image
+            src="/images/marketing/wildloop-forest-trail.jpg"
+            alt="Two hikers following an S-shaped trail through dense mossy green forest"
+            width="960"
+            height="1200"
+            sizes="(max-width: 768px) 100vw, 42vw"
+            priority
+            class="h-full min-h-[22rem] w-full object-cover opacity-90"
+          />
+          <div class="absolute inset-x-0 bottom-0 bg-gradient-to-t from-[#07110f]/92 via-[#07110f]/55 to-transparent p-6 pt-24 text-white sm:p-8">
+            <h3 class="font-display text-2xl font-bold tracking-tight">A trail catalog that keeps up</h3>
+            <p class="mt-2 max-w-[34ch] text-sm leading-relaxed text-emerald-50/85">
+              Filter by distance, elevation gain, difficulty, surface, and route shape across four countries, with instant typo-tolerant search.
+            </p>
+          </div>
+        </article>
+
+        {{-- Cell 3: Contour texture tile for route planning & offline maps --}}
+        <article class="section-rise wl-topo wl-topo-2 flex flex-col justify-between gap-6 rounded-3xl border border-emerald-950/10 p-6 sm:p-8 md:col-span-6 dark:border-white/10">
+          <span class="grid h-11 w-11 place-items-center rounded-2xl bg-white/90 text-emerald-700 shadow-sm dark:bg-[#0d1c17] dark:text-emerald-400">
+            <i class="i-lucide-route h-5 w-5" aria-hidden="true"></i>
+          </span>
           <div>
-            <h2 class="max-w-[13ch] font-display text-4xl font-bold leading-none tracking-[-0.04em] sm:text-5xl">A trail app that keeps up.</h2>
-            <p class="mt-5 max-w-[34rem] text-base leading-relaxed text-current/65">Search by place, surface, distance, and route shape. Save the trail, head outside, and let live GPS handle the rest.</p>
+            <h3 class="font-display text-2xl font-bold tracking-tight text-slate-900 dark:text-white">Plan the line and take it offline</h3>
+            <p class="mt-2 max-w-[46ch] text-sm leading-relaxed text-slate-600 dark:text-slate-300">
+              Trace custom loops, inspect the elevation profile, and save trail maps before you leave cell coverage.
+            </p>
+          </div>
+          <div>
+            <StxLink to="/routes" class="inline-flex items-center gap-1.5 text-sm font-semibold text-emerald-800 underline underline-offset-4 transition hover:text-emerald-950 dark:text-emerald-300 dark:hover:text-emerald-200">
+              Open route planner
+              <i class="i-lucide-arrow-right h-4 w-4" aria-hidden="true"></i>
+            </StxLink>
+          </div>
+        </article>
+
+        {{-- Cell 4: Elevated neutral card for watch imports & SearchHQ discovery --}}
+        <article class="section-rise flex flex-col justify-between gap-6 rounded-3xl border border-slate-200/80 bg-white p-6 shadow-sm sm:p-8 md:col-span-6 dark:border-slate-800 dark:bg-[#13221d]">
+          <span class="grid h-11 w-11 place-items-center rounded-2xl bg-emerald-50 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-400">
+            <i class="i-lucide-heart-pulse h-5 w-5" aria-hidden="true"></i>
+          </span>
+          <div>
+            <h3 class="font-display text-2xl font-bold tracking-tight text-slate-900 dark:text-white">Bring your GPS watch</h3>
+            <p class="mt-2 max-w-[46ch] text-sm leading-relaxed text-slate-600 dark:text-slate-400">
+              Sync Garmin or import FIT, GPX, and TCX files with heart rate, cadence, splits, and elevation intact.
+            </p>
+          </div>
+          <div>
+            <StxLink to="/record" class="inline-flex items-center gap-1.5 text-sm font-semibold text-emerald-700 underline underline-offset-4 transition hover:text-emerald-800 dark:text-emerald-400 dark:hover:text-emerald-300">
+              Start recording or import
+              <i class="i-lucide-arrow-right h-4 w-4" aria-hidden="true"></i>
+            </StxLink>
+          </div>
+        </article>
+      </div>
+    </div>
+  </section>
+
+  {{-- Fastest Known Times: wide alpine editorial photography + structured rules --}}
+  <section class="bg-[#f4f6f3] dark:bg-[#0b1411]">
+    <div class="mx-auto max-w-7xl px-4 py-20 sm:px-6 lg:px-8 lg:py-28">
+      <div class="section-rise overflow-hidden rounded-3xl border border-slate-200/80 shadow-sm dark:border-slate-800">
+        <Image
+          src="/images/marketing/wildloop-fkt-ridge.jpg"
+          alt="A lone trail runner climbing a sunlit rocky alpine ridge singletrack with jagged misty mountain peaks behind"
+          width="1344"
+          height="756"
+          sizes="(max-width: 1280px) 100vw, 1216px"
+          priority
+          class="aspect-[16/9] max-h-[30rem] w-full object-cover object-center"
+        />
+      </div>
+
+      <div class="section-rise mt-10 grid gap-10 lg:grid-cols-[0.95fr_1.05fr] lg:items-start lg:gap-16">
+        <div>
+          <h2 class="max-w-[14ch] font-display text-4xl font-bold leading-[1.02] tracking-[-0.04em] sm:text-5xl">Every route keeps a record.</h2>
+          <p class="mt-5 max-w-[48ch] text-base leading-relaxed text-slate-600 sm:text-lg dark:text-slate-400">
+            Not who logged the most miles this week, but who covered <em>this</em> route fastest. Elapsed time from the trailhead, filed under the rules it was run by, and checked against the GPS trace before it stands.
+          </p>
+          <div class="mt-8 flex flex-wrap items-center gap-4">
+            <StxLink to="/records" class="btn-primary inline-flex items-center justify-center gap-2 whitespace-nowrap px-7 py-3.5 text-sm font-bold active:scale-[0.98]">
+              Browse records
+              <i class="i-lucide-arrow-right h-4 w-4" aria-hidden="true"></i>
+            </StxLink>
+            <StxLink to="/trails" class="text-sm font-semibold text-emerald-700 underline underline-offset-4 transition hover:text-emerald-800 dark:text-emerald-400">
+              Find an eligible route
+            </StxLink>
           </div>
         </div>
-        <div class="bento-image md:col-span-5 md:row-span-3">
-          <Image src="/images/marketing/wildloop-forest-trail.jpg" alt="Two hikers following an S-shaped trail through dense green forest" width="960" height="1200" sizes="(max-width: 768px) 100vw, 42vw" class="h-full w-full object-cover" />
-        </div>
-        <div class="bento-small md:col-span-4">
-          <i class="i-lucide-route h-5 w-5 text-emerald-600 dark:text-emerald-400" aria-hidden="true"></i>
-          <h3 class="mt-auto font-display text-xl font-bold">Plan the way through</h3>
-          <p class="mt-2 text-sm leading-relaxed text-current/60">Trace a route, inspect the climb, and keep it available offline.</p>
-        </div>
-        <div class="bento-small md:col-span-3">
-          <i class="i-lucide-heart-pulse h-5 w-5 text-emerald-600 dark:text-emerald-400" aria-hidden="true"></i>
-          <h3 class="mt-auto font-display text-xl font-bold">Bring your watch</h3>
-          <p class="mt-2 text-sm leading-relaxed text-current/60">Import FIT, GPX, and TCX activities with health metrics intact.</p>
+
+        <div class="grid gap-6 sm:grid-cols-2">
+          <div class="border-t border-slate-900/12 pt-4 dark:border-white/12">
+            <i class="i-lucide-backpack h-5 w-5 text-emerald-600 dark:text-emerald-400" aria-hidden="true"></i>
+            <h3 class="mt-3 font-semibold text-slate-900 dark:text-white">Three styles, three boards</h3>
+            <p class="mt-1.5 text-sm leading-relaxed text-slate-600 dark:text-slate-400">Supported, self-supported, and unsupported. A crewed time never sits next to one somebody carried alone.</p>
+          </div>
+          <div class="border-t border-slate-900/12 pt-4 dark:border-white/12">
+            <i class="i-lucide-file-check h-5 w-5 text-emerald-600 dark:text-emerald-400" aria-hidden="true"></i>
+            <h3 class="mt-3 font-semibold text-slate-900 dark:text-white">Verified by a person</h3>
+            <p class="mt-1.5 text-sm leading-relaxed text-slate-600 dark:text-slate-400">Every claim includes a GPS trace that a reviewer checks before the record becomes official.</p>
+          </div>
+          <div class="border-t border-slate-900/12 pt-4 dark:border-white/12">
+            <i class="i-lucide-radio-tower h-5 w-5 text-emerald-600 dark:text-emerald-400" aria-hidden="true"></i>
+            <h3 class="mt-3 font-semibold text-slate-900 dark:text-white">Live tracking board</h3>
+            <p class="mt-1.5 text-sm leading-relaxed text-slate-600 dark:text-slate-400">Announce an attempt before you start so friends and crew can follow your progress on course.</p>
+          </div>
+          <div class="border-t border-slate-900/12 pt-4 dark:border-white/12">
+            <i class="i-lucide-notebook-pen h-5 w-5 text-emerald-600 dark:text-emerald-400" aria-hidden="true"></i>
+            <h3 class="mt-3 font-semibold text-slate-900 dark:text-white">Trip report included</h3>
+            <p class="mt-1.5 text-sm leading-relaxed text-slate-600 dark:text-slate-400">Conditions, splits, and gear notes stay attached to the time so the route page stays useful years later.</p>
+          </div>
         </div>
       </div>
     </div>
   </section>
 
-  <section class="share-stage">
-    <div class="mx-auto grid max-w-7xl gap-14 px-4 py-20 sm:px-6 lg:grid-cols-[1.08fr_0.92fr] lg:items-center lg:gap-20 lg:px-8 lg:py-28">
-      <div class="share-cards section-rise" aria-label="Wildloop activity image examples">
-        <Image x-src="sampleSquare" alt="Square Wildloop activity image with a route trace and activity metrics" width="1080" height="1080" sizes="(max-width: 1024px) 80vw, 42vw" placeholder="blur" class="share-square" />
-        <Image x-src="sampleStory" alt="Vertical Wildloop story image with a route trace and activity metrics" width="1080" height="1920" sizes="(max-width: 1024px) 45vw, 24vw" placeholder="blur" class="share-story" />
+  {{-- Backyard ultras & live events: framed editorial dusk panel (keeps outer page theme locked) --}}
+  <section class="bg-[#eaf0ec] dark:bg-[#0f1b17]">
+    <div class="mx-auto max-w-7xl px-4 py-16 sm:px-6 lg:px-8 lg:py-24">
+      <div class="section-rise overflow-hidden rounded-[2rem] border border-emerald-950/15 bg-[#0c1a16] text-[#eff6f2] shadow-xl dark:border-white/10">
+        <div class="grid lg:grid-cols-[1.08fr_0.92fr]">
+          <div class="relative min-h-[20rem] overflow-hidden lg:min-h-[30rem]">
+            <Image
+              src="/images/marketing/wildloop-backyard-dusk.jpg"
+              alt="Three trail runners with headlamps running along a misty evergreen singletrack loop at twilight"
+              width="1344"
+              height="756"
+              sizes="(max-width: 1024px) 100vw, 54vw"
+              priority
+              class="h-full w-full object-cover"
+            />
+          </div>
+          <div class="flex flex-col justify-center p-8 sm:p-10 lg:p-12">
+            <h2 class="max-w-[14ch] font-display text-3xl font-bold leading-[1.02] tracking-[-0.04em] text-white sm:text-4xl lg:text-[2.75rem]">Backyard ultras, lap by lap.</h2>
+            <p class="mt-5 max-w-[44ch] text-base leading-relaxed text-emerald-100/75">
+              A 4.167-mile yard every hour until one runner is left. Wildloop runs the corral clock, banks each lap as it finishes, and publishes standings live for crew and spectators.
+            </p>
+            <ul class="mt-7 space-y-3.5 text-sm font-medium text-emerald-50/90">
+              <li class="flex items-center gap-3"><i class="i-lucide-timer h-4 w-4 shrink-0 text-emerald-400" aria-hidden="true"></i> Corral clock counts down to every hourly start</li>
+              <li class="flex items-center gap-3"><i class="i-lucide-radio h-4 w-4 shrink-0 text-emerald-400" aria-hidden="true"></i> Laps report straight from the phone recorder, even after signal drops</li>
+              <li class="flex items-center gap-3"><i class="i-lucide-users h-4 w-4 shrink-0 text-emerald-400" aria-hidden="true"></i> Spectators follow the shrinking field with no account required</li>
+            </ul>
+            <div class="mt-8 flex flex-wrap items-center gap-4">
+              <StxLink to="/events" class="inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-full bg-emerald-500 px-6 py-3 text-sm font-bold text-[#07110f] transition hover:bg-emerald-400 active:scale-[0.98]">
+                Watch live events
+                <i class="i-lucide-arrow-right h-4 w-4" aria-hidden="true"></i>
+              </StxLink>
+              <StxLink to="/events?type=backyard" class="text-sm font-semibold text-emerald-200 underline underline-offset-4 transition hover:text-white">
+                Host a backyard ultra
+              </StxLink>
+            </div>
+          </div>
+        </div>
       </div>
+    </div>
+  </section>
+
+  {{-- Shareable activity graphics: real generated route cards on theme-matched surface --}}
+  <section class="bg-[#f4f6f3] dark:bg-[#0b1411]">
+    <div class="mx-auto grid max-w-7xl gap-12 px-4 py-20 sm:px-6 lg:grid-cols-[1.06fr_0.94fr] lg:items-center lg:gap-16 lg:px-8 lg:py-28">
+      <div class="share-cards section-rise rounded-3xl border border-slate-200/80 bg-[#e6efe9] p-6 sm:p-8 dark:border-slate-800 dark:bg-[#10201a]" aria-label="Wildloop activity image examples">
+        <div class="relative min-h-[24rem] sm:min-h-[30rem]">
+          <img x-src="sampleSquare" alt="Square Wildloop activity image with a route trace and activity metrics" width="1080" height="1080" class="share-square" />
+          <img x-src="sampleStory" alt="Vertical Wildloop story image with a route trace and activity metrics" width="1080" height="1920" class="share-story" />
+        </div>
+      </div>
+
       <div class="section-rise">
-        <p class="section-kicker text-emerald-300">Built to leave the feed</p>
-        <h2 class="mt-4 max-w-[11ch] font-display text-4xl font-bold leading-[0.98] tracking-[-0.045em] text-[#eff6f2] sm:text-5xl">Your best effort deserves better than a screenshot.</h2>
-        <p class="mt-6 max-w-[32rem] text-lg leading-relaxed text-[#a9bab2]">Every activity becomes a polished image with the real trail, distance, time, pace, and climb already in place.</p>
-        <ul class="mt-8 space-y-4 text-sm font-semibold text-[#dce7e1]">
-          <li class="flex items-center gap-3"><i class="i-lucide-share-2 h-4 w-4 text-emerald-400" aria-hidden="true"></i> Open the native share sheet in one tap</li>
-          <li class="flex items-center gap-3"><i class="i-lucide-layout-template h-4 w-4 text-emerald-400" aria-hidden="true"></i> Switch between post, story, and link formats</li>
-          <li class="flex items-center gap-3"><i class="i-lucide-download h-4 w-4 text-emerald-400" aria-hidden="true"></i> Download a full-resolution PNG anytime</li>
+        <h2 class="max-w-[13ch] font-display text-4xl font-bold leading-[1.02] tracking-[-0.04em] sm:text-5xl">Your best effort deserves better than a screenshot.</h2>
+        <p class="mt-5 max-w-[44ch] text-base leading-relaxed text-slate-600 sm:text-lg dark:text-slate-400">
+          Every saved run renders a crisp graphic with your real route trace, distance, moving time, pace, and climb already laid out.
+        </p>
+        <ul class="mt-7 space-y-3.5 text-sm font-medium text-slate-700 dark:text-slate-300">
+          <li class="flex items-center gap-3"><i class="i-lucide-share-2 h-4 w-4 shrink-0 text-emerald-600 dark:text-emerald-400" aria-hidden="true"></i> Open the native share sheet in one tap</li>
+          <li class="flex items-center gap-3"><i class="i-lucide-layout-template h-4 w-4 shrink-0 text-emerald-600 dark:text-emerald-400" aria-hidden="true"></i> Switch between square post, vertical story, and link formats</li>
+          <li class="flex items-center gap-3"><i class="i-lucide-download h-4 w-4 shrink-0 text-emerald-600 dark:text-emerald-400" aria-hidden="true"></i> Export a full-resolution PNG anytime</li>
         </ul>
       </div>
     </div>
   </section>
 
-  {{-- ── Get the app ──────────────────────────────────────────────────────── --}}
-  <section class="section-paper" id="get-the-app">
-    <div class="mx-auto grid max-w-7xl gap-12 px-4 py-20 sm:px-6 lg:grid-cols-[1fr_0.85fr] lg:items-center lg:gap-20 lg:px-8 lg:py-24">
-      <div>
-        <p class="section-kicker">Take it with you</p>
-        <h2 class="mt-4 max-w-[16ch] font-display text-4xl font-bold leading-[0.99] tracking-[-0.04em] sm:text-5xl">Put Wildloop on your phone.</h2>
-        <p class="mt-6 max-w-[36rem] text-lg leading-relaxed text-current/65">
-          Live GPS, offline maps, and lap reporting in your pocket. It installs straight from this page — no store account,
-          no download queue, and it updates itself.
+  {{-- Get the app: real editorial phone photography + desktop QR handoff --}}
+  <section class="bg-[#eaf0ec] dark:bg-[#0f1b17]" id="get-the-app">
+    <div class="mx-auto grid max-w-7xl gap-12 px-4 py-20 sm:px-6 lg:grid-cols-[1fr_0.95fr] lg:items-center lg:gap-16 lg:px-8 lg:py-24">
+      <div class="section-rise">
+        <p class="text-xs font-bold uppercase tracking-[0.16em] text-emerald-700 dark:text-emerald-400">Take it outside</p>
+        <h2 class="mt-3 max-w-[15ch] font-display text-4xl font-bold leading-[1.02] tracking-[-0.04em] sm:text-5xl">Put Wildloop on your phone.</h2>
+        <p class="mt-5 max-w-[46ch] text-base leading-relaxed text-slate-600 sm:text-lg dark:text-slate-400">
+          Live GPS, offline trail maps, and lap reporting in your pocket. Install straight from this page with no store account, no download queue, and automatic updates.
         </p>
 
         <div class="mt-8 flex flex-wrap items-center gap-3">
-          <p :if="installed" class="inline-flex items-center gap-2 rounded-full bg-emerald-50 px-5 py-3 text-sm font-bold text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300">
+          <p :if="installed" class="inline-flex items-center gap-2 rounded-full bg-emerald-100 px-5 py-3 text-sm font-bold text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300">
             <i class="i-lucide-check h-4 w-4" aria-hidden="true"></i>
-            Installed — open it from your home screen
+            Installed. Open it from your home screen.
           </p>
 
           <button
             :if="!installed && canPrompt"
             @click="promptInstall()"
-            class="btn-primary inline-flex items-center justify-center gap-2 px-7 py-3.5 text-sm font-bold active:scale-[0.98]"
+            class="btn-primary inline-flex items-center justify-center gap-2 whitespace-nowrap px-7 py-3.5 text-sm font-bold active:scale-[0.98]"
           >
             <i class="i-lucide-download h-4 w-4" aria-hidden="true"></i>
             Install Wildloop
           </button>
 
-          <StxLink :if="!installed" to="/app" class="inline-flex items-center justify-center gap-2 rounded-full border border-current/20 px-7 py-3.5 text-sm font-bold transition hover:border-emerald-500 hover:text-emerald-700 active:scale-[0.98] dark:hover:text-emerald-300">
-            How it works on my phone
+          <StxLink :if="!installed" to="/app" class="inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-full border border-slate-300 bg-white/70 px-6 py-3.5 text-sm font-semibold text-slate-800 transition hover:border-emerald-500 hover:text-emerald-700 active:scale-[0.98] dark:border-slate-700 dark:bg-slate-900/60 dark:text-slate-200 dark:hover:border-emerald-500 dark:hover:text-emerald-300">
+            Install guide
             <i class="i-lucide-arrow-up-right h-4 w-4" aria-hidden="true"></i>
           </StxLink>
         </div>
 
-        {{-- iOS has no programmatic install, so name the two taps instead of
-             offering a button that cannot do anything. --}}
-        <p :if="!installed && !canPrompt && platform === 'ios'" class="mt-5 max-w-[36rem] rounded-2xl border border-current/12 px-5 py-4 text-sm leading-relaxed text-current/70">
-          <span class="font-semibold">On iPhone and iPad:</span> open this page in Safari, tap
-          <span class="font-semibold">Share</span> <i class="i-lucide-share h-3.5 w-3.5 align-[-2px]" aria-hidden="true"></i>, then
-          <span class="font-semibold">Add to Home Screen</span>. Wildloop then opens full screen, with its own icon.
+        <p :if="!installed && !canPrompt && platform === 'ios'" class="mt-5 max-w-[46ch] rounded-2xl border border-slate-200 bg-white/80 px-5 py-4 text-sm leading-relaxed text-slate-600 dark:border-slate-800 dark:bg-slate-900/60 dark:text-slate-300">
+          <span class="font-semibold text-slate-900 dark:text-white">On iPhone and iPad:</span> open wildloop.org in Safari, tap
+          <span class="font-semibold text-slate-900 dark:text-white">Share</span> <i class="i-lucide-share h-3.5 w-3.5 align-[-2px]" aria-hidden="true"></i>, then
+          <span class="font-semibold text-slate-900 dark:text-white">Add to Home Screen</span>.
         </p>
-        <p :if="!installed && !canPrompt && platform === 'desktop'" class="mt-5 max-w-[36rem] text-sm leading-relaxed text-current/60">
-          On a computer your browser may offer the install button in the address bar. The phone is where Wildloop earns its keep, though —
-          open <span class="font-semibold">wildloop.org</span> there and install it in two taps.
-        </p>
-      </div>
 
-      <div class="app-visual">
-        {{-- The desktop-to-phone handoff. Hidden on small screens: somebody
-             already holding a phone cannot scan a code on it. --}}
-        <div class="qr-card">
-          <div class="qr-frame">{!! appQr !!}</div>
-          <p class="qr-caption">Scan to open it on your phone</p>
-        </div>
-
-      <div class="phone-frame" aria-hidden="true">
-        <div class="phone-screen">
-          <div class="phone-status"><span>9:41</span><span class="phone-status-icons"><i class="i-lucide-signal h-3 w-3"></i><i class="i-lucide-wifi h-3 w-3"></i><i class="i-lucide-battery-full h-3.5 w-3.5"></i></span></div>
-          <p class="phone-eyebrow">Recording</p>
-          <p class="phone-metric">4.17<span>mi</span></p>
-          <p class="phone-sub">Yard 14 · 41:08 to the next start</p>
-          <div class="phone-map">
-            <svg viewBox="0 0 240 180">
-              <path class="phone-route-casing" d="M28 140 C40 84 92 60 132 74 C176 90 196 44 214 36" />
-              <path class="phone-route" d="M28 140 C40 84 92 60 132 74 C176 90 196 44 214 36" />
-              <circle cx="28" cy="140" r="6" class="phone-dot" />
-            </svg>
+        <div class="mt-7 hidden items-center gap-5 rounded-2xl border border-slate-200/80 bg-white p-4 shadow-sm lg:inline-flex dark:border-slate-800 dark:bg-[#13221d]">
+          <div class="qr-frame h-24 w-24 shrink-0 overflow-hidden rounded-xl">{!! appQr !!}</div>
+          <div class="max-w-[20ch] pr-2">
+            <p class="text-sm font-semibold text-slate-900 dark:text-white">Scan with your phone</p>
+            <p class="mt-1 text-xs leading-relaxed text-slate-500 dark:text-slate-400">Opens wildloop.org/app so you can add it to your home screen in two taps.</p>
           </div>
-          <div class="phone-tabs"><span class="phone-tab-on"></span><span></span><span></span><span></span></div>
         </div>
       </div>
+
+      <div class="section-rise overflow-hidden rounded-3xl border border-slate-200/80 bg-[#0d1c17] shadow-lg dark:border-slate-800">
+        <Image
+          src="/images/marketing/wildloop-phone-trail.jpg"
+          alt="A trail runner holding a smartphone at a misty mountain trailhead displaying an emerald closed-loop route on a dark contour map"
+          width="1152"
+          height="864"
+          sizes="(max-width: 1024px) 100vw, 45vw"
+          priority
+          class="aspect-[4/3] w-full object-cover"
+        />
       </div>
     </div>
   </section>
 
-  {{-- ── Adventure anywhere ───────────────────────────────────────────────── --}}
-  <section class="section-muted">
+  {{-- Adventure anywhere directory --}}
+  <section class="bg-[#f4f6f3] dark:bg-[#0b1411]">
     <div class="mx-auto max-w-7xl px-4 py-20 sm:px-6 lg:px-8 lg:py-24">
-      <h2 class="font-display text-4xl font-bold leading-none tracking-[-0.04em] sm:text-5xl">Adventure anywhere</h2>
+      <h2 class="font-display text-3xl font-bold leading-none tracking-[-0.04em] sm:text-4xl">Adventure anywhere</h2>
 
-      <div class="mt-12 grid gap-x-10 gap-y-12 lg:grid-cols-2">
+      <div class="mt-10 grid gap-x-10 gap-y-12 lg:grid-cols-2">
         <div>
           <h3 class="directory-heading">Top regions</h3>
           <div class="directory-columns">
             <template :for="region in topRegions">
               <StxLink x-to="'/trails?state=' + region.code" class="directory-link">{{ region.name }}</StxLink>
             </template>
-            {{-- Bars the width of a name while the list is on its way. --}}
-            <div :if="topRegions().length === 0" class="animate-pulse space-y-3.5 pt-1.5" role="status" aria-label="Loading regions">
-              <div class="h-3 w-3/4 rounded bg-current/10"></div>
-              <div class="h-3 w-1/2 rounded bg-current/10"></div>
-              <div class="h-3 w-2/3 rounded bg-current/10"></div>
-              <div class="h-3 w-2/5 rounded bg-current/10"></div>
+            <div :if="topRegions().length === 0" class="space-y-3 pt-1.5" role="status" aria-label="Loading regions">
+              <div class="h-3 w-3/4 rounded skeleton"></div>
+              <div class="h-3 w-1/2 rounded skeleton"></div>
+              <div class="h-3 w-2/3 rounded skeleton"></div>
+              <div class="h-3 w-2/5 rounded skeleton"></div>
             </div>
           </div>
           <StxLink to="/trails" class="directory-more">Show more</StxLink>
@@ -947,12 +838,11 @@
             <template :for="country in topCountries">
               <StxLink x-to="'/trails?country=' + country.code" class="directory-link">{{ countryName(country.code) }}</StxLink>
             </template>
-            {{-- Bars the width of a name while the list is on its way. --}}
-            <div :if="topCountries().length === 0" class="animate-pulse space-y-3.5 pt-1.5" role="status" aria-label="Loading countries">
-              <div class="h-3 w-3/4 rounded bg-current/10"></div>
-              <div class="h-3 w-1/2 rounded bg-current/10"></div>
-              <div class="h-3 w-2/3 rounded bg-current/10"></div>
-              <div class="h-3 w-2/5 rounded bg-current/10"></div>
+            <div :if="topCountries().length === 0" class="space-y-3 pt-1.5" role="status" aria-label="Loading countries">
+              <div class="h-3 w-3/4 rounded skeleton"></div>
+              <div class="h-3 w-1/2 rounded skeleton"></div>
+              <div class="h-3 w-2/3 rounded skeleton"></div>
+              <div class="h-3 w-2/5 rounded skeleton"></div>
             </div>
           </div>
           <StxLink to="/trails" class="directory-more">Show more</StxLink>
@@ -964,12 +854,11 @@
             <template :for="trail in topTrails">
               <StxLink x-to="'/trail/' + trail.id" class="directory-link">{{ trail.name }}</StxLink>
             </template>
-            {{-- Bars the width of a name while the list is on its way. --}}
-            <div :if="topTrails().length === 0" class="animate-pulse space-y-3.5 pt-1.5" role="status" aria-label="Loading trails">
-              <div class="h-3 w-3/4 rounded bg-current/10"></div>
-              <div class="h-3 w-1/2 rounded bg-current/10"></div>
-              <div class="h-3 w-2/3 rounded bg-current/10"></div>
-              <div class="h-3 w-2/5 rounded bg-current/10"></div>
+            <div :if="topTrails().length === 0" class="space-y-3 pt-1.5" role="status" aria-label="Loading trails">
+              <div class="h-3 w-3/4 rounded skeleton"></div>
+              <div class="h-3 w-1/2 rounded skeleton"></div>
+              <div class="h-3 w-2/3 rounded skeleton"></div>
+              <div class="h-3 w-2/5 rounded skeleton"></div>
             </div>
           </div>
           <StxLink to="/trails?sort=popular" class="directory-more">Show more</StxLink>
@@ -992,89 +881,33 @@
             <StxLink to="/record" class="directory-link">Record a run</StxLink>
             <StxLink to="/stats" class="directory-link">Your stats</StxLink>
           </div>
-          <StxLink to="/feed" class="directory-more">Show more</StxLink>
+          <StxLink to="/feed" class="directory-more">Open the feed</StxLink>
         </div>
       </div>
-    </div>
-  </section>
 
-  <section class="closing-field">
-    <div class="mx-auto max-w-4xl px-4 py-20 text-center sm:px-6 lg:px-8 lg:py-28">
-      <i class="i-lucide-mountain-snow mx-auto h-8 w-8 text-emerald-400" aria-hidden="true"></i>
-      <h2 class="mt-6 font-display text-4xl font-bold leading-none tracking-[-0.045em] text-[#eff6f2] sm:text-6xl">The map is wide open.</h2>
-      <p class="mx-auto mt-5 max-w-[32rem] text-lg leading-relaxed text-[#a9bab2]">Find a line worth following. Close it. Make it yours.</p>
-      <StxLink to="/register" class="mt-9 inline-flex items-center justify-center gap-2 rounded-full bg-emerald-500 px-8 py-4 text-sm font-bold text-[#07110f] transition hover:bg-emerald-400 active:scale-[0.98]">
-        Create your free account
-        <i class="i-lucide-arrow-right h-4 w-4" aria-hidden="true"></i>
-      </StxLink>
+      {{-- Framed closing CTA banner (preserves page theme lock in light mode) --}}
+      <div class="section-rise mt-20 overflow-hidden rounded-[2rem] border border-emerald-950/15 bg-[#0c1d17] px-6 py-16 text-center text-[#eff6f2] shadow-lg sm:px-12 sm:py-20 dark:border-emerald-500/20">
+        <i class="i-lucide-mountain-snow mx-auto h-8 w-8 text-emerald-400" aria-hidden="true"></i>
+        <h2 class="mt-5 font-display text-4xl font-bold leading-none tracking-[-0.045em] text-white sm:text-5xl">The map is wide open.</h2>
+        <p class="mx-auto mt-4 max-w-[34rem] text-base leading-relaxed text-emerald-100/75 sm:text-lg">Find a line worth following. Close it. Make it yours.</p>
+        <StxLink to="/register" class="mt-8 inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-full bg-emerald-500 px-8 py-4 text-sm font-bold text-[#07110f] transition hover:bg-emerald-400 active:scale-[0.98]">
+          Sign up
+          <i class="i-lucide-arrow-right h-4 w-4" aria-hidden="true"></i>
+        </StxLink>
+      </div>
     </div>
   </section>
 </div>
 
 <style>
-  .marketing-page {
-    /* clip, not hidden, and on x only. `overflow: hidden` clips both axes, and
-       the hero is pulled up by the nav's height to sit behind it — so the top
-       57px of the photograph were cut off and the page background showed
-       through where the transparent nav should have been over the image.
-       `overflow-x: clip` still stops the wide decorative pieces below from
-       scrolling the page sideways, without clipping vertically or making this
-       a scroll container. */
-    overflow-x: clip;
-    --page-paper: #f3f5f1;
-    --page-muted: #e8eee9;
-    --page-ink: #102019;
-    color: var(--page-ink);
-    background: var(--page-paper);
-  }
-
-  .dark .marketing-page {
-    --page-paper: #0c1512;
-    --page-muted: #111e19;
-    --page-ink: #e8f0eb;
-  }
-
-  /* ── Hero ───────────────────────────────────────────────────────────── */
-
   .hero-stage {
-    position: relative;
-    display: grid;
-    place-items: center;
-    /* Tall enough that the photograph is the page, short enough that the row
-       of trails below it still peeks in and invites the scroll. */
-    min-height: min(78vh, 44rem);
-    /* Clipped sideways only. The suggestion list hangs below the search field
-       and has to be able to leave the photograph, and `clip` (unlike
-       `hidden`) lets the other axis stay visible. */
-    overflow-x: clip;
-    background: #07110f;
+    min-height: min(82dvh, 45rem);
     isolation: isolate;
-    /* Above the section that follows, so that list paints over it. Below the
-       sticky mobile header (z-40) and the native tab bar (z-30). */
-    z-index: 1;
   }
 
-  /*
-   * Slide the photograph up under the nav.
-   *
-   * The bar is a sticky sibling ABOVE this section in flow, so making it
-   * transparent on its own would just reveal the white page behind it — the
-   * strip across the top of the image would still be there, now without a
-   * border to explain it. Pulling this section up by the bar's height is what
-   * puts the photograph behind it; the matching padding keeps the headline and
-   * search field centred in the part you can actually see.
-   *
-   * Only from `lg`, which is where the layout swaps the mobile header for this
-   * nav (see layouts/default). The mobile header is its own opaque bar and has
-   * no transparent state to blend into.
-   */
   @media (min-width: 1024px) {
     .hero-stage[data-nav-overlay] {
-      /* The bar is `h-14` plus its 1px hairline, and the hairline stays in the
-         box in both states so nothing shifts by a pixel when it turns solid.
-         Pull by the whole 57px or a white line is left across the very top. */
       --wl-nav-height: calc(3.5rem + 1px);
-
       margin-top: calc(var(--wl-nav-height) * -1);
       padding-top: var(--wl-nav-height);
     }
@@ -1090,41 +923,20 @@
     object-position: center 42%;
   }
 
-  /* The scrim exists for the text, not the mood: white type over a bright sky
-     is the single most common way a hero like this becomes unreadable.
-     
-     Lightened, because it was doing more than that job — the photograph was
-     reading as murky rather than as first light. What is left is the minimum
-     each piece of type needs: a short, steeper band at the very top for the
-     nav that now sits transparent over it, almost nothing through the middle
-     where the sky is already dark, and a band at the bottom under the search
-     field. The radial vignette stays, at about half its previous weight, to
-     keep the eye in the middle. */
   .hero-stage::after {
     content: '';
     position: absolute;
     inset: 0;
     z-index: -1;
     background:
-      linear-gradient(180deg, rgb(6 17 14 / 42%) 0%, rgb(6 17 14 / 10%) 22%, rgb(6 17 14 / 6%) 45%, rgb(6 17 14 / 40%) 100%),
-      radial-gradient(120% 80% at 50% 50%, transparent 45%, rgb(6 17 14 / 24%) 100%);
-  }
-
-  .hero-inner {
-    width: 100%;
-    max-width: 46rem;
-    padding: 5rem 1.25rem 4rem;
-    text-align: center;
+      linear-gradient(180deg, rgb(6 17 14 / 48%) 0%, rgb(6 17 14 / 16%) 24%, rgb(6 17 14 / 18%) 52%, rgb(6 17 14 / 52%) 100%),
+      radial-gradient(120% 80% at 50% 50%, transparent 40%, rgb(6 17 14 / 28%) 100%);
   }
 
   .hero-title {
-    color: #fff;
-    font-family: 'Outfit', system-ui, sans-serif;
-    font-size: clamp(2.5rem, 6.2vw, 5rem);
-    font-weight: 700;
-    line-height: 0.95;
-    letter-spacing: -0.045em;
-    text-shadow: 0 2px 24px rgb(4 12 10 / 45%);
+    font-size: clamp(2.5rem, 6vw, 4.75rem);
+    line-height: 0.96;
+    text-shadow: 0 2px 24px rgb(4 12 10 / 48%);
   }
 
   .hero-search {
@@ -1132,11 +944,15 @@
     display: flex;
     align-items: center;
     gap: 0.5rem;
-    margin-top: 2.25rem;
     padding: 0.4rem 0.4rem 0.4rem 1.25rem;
     background: #fff;
     border-radius: 9999px;
-    box-shadow: 0 18px 48px -12px rgb(4 12 10 / 45%);
+    box-shadow: 0 20px 50px -12px rgb(4 12 10 / 50%);
+    transition: box-shadow 0.2s ease;
+  }
+
+  .hero-search:focus-within {
+    box-shadow: 0 0 0 3px rgb(52 211 153 / 55%), 0 20px 50px -12px rgb(4 12 10 / 50%);
   }
 
   .hero-search-icon {
@@ -1149,20 +965,20 @@
   .hero-search input {
     flex: 1;
     min-width: 0;
-    padding: 0.85rem 0.25rem;
+    padding: 0.8rem 0.25rem;
     color: #0f172a;
     font-size: 1rem;
     background: transparent;
     border: 0;
   }
 
-  .hero-search input::placeholder { color: #7c8a95; }
+  .hero-search input::placeholder { color: #64748b; }
   .hero-search input:focus { outline: none; }
   .hero-search input::-webkit-search-cancel-button { -webkit-appearance: none; }
 
   .hero-search-go {
     flex: none;
-    padding: 0.85rem 1.6rem;
+    padding: 0.8rem 1.55rem;
     color: #fff;
     font-size: 0.875rem;
     font-weight: 700;
@@ -1191,7 +1007,6 @@
     box-shadow: 0 18px 48px -12px rgb(4 12 10 / 45%);
   }
 
-  /* The classes set display, which would otherwise override the attribute. */
   .hero-suggestions[hidden],
   .hero-suggestion[hidden] { display: none; }
 
@@ -1199,7 +1014,6 @@
     display: flex;
     align-items: center;
     gap: 0.75rem;
-    /* 44px: the smallest target a thumb reliably hits. */
     min-height: 2.75rem;
     padding: 0.5rem 0.75rem;
     color: #0f172a;
@@ -1210,7 +1024,6 @@
   .hero-suggestion:hover,
   .hero-suggestion.is-active { background: #ecfdf5; }
 
-  /* Qualified to outrank the icon utility, which sizes itself to 1em. */
   .hero-suggestion > i {
     flex: none;
     width: 1.125rem;
@@ -1234,61 +1047,14 @@
   .hero-suggestion-label { font-size: 0.9375rem; font-weight: 600; }
   .hero-suggestion-detail { color: #64748b; font-size: 0.8125rem; }
 
-  .hero-links {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 1.75rem;
-    justify-content: center;
-    margin-top: 1.75rem;
-  }
-
-  .hero-links button,
-  .hero-links a {
-    color: #fff;
-    font-size: 1rem;
-    font-weight: 600;
-    text-decoration: underline;
-    text-underline-offset: 5px;
-    text-shadow: 0 1px 14px rgb(4 12 10 / 50%);
-    transition: color 0.2s ease;
-  }
-
-  .hero-links button:hover,
-  .hero-links a:hover { color: #6ee7b7; }
-  .hero-links button:disabled { opacity: 0.7; }
-
   @media (max-width: 640px) {
     .hero-search {
       flex-wrap: wrap;
       padding: 0.75rem 1rem;
       border-radius: 1.5rem;
     }
-
     .hero-search input { padding: 0.5rem 0.25rem; }
-
-    .hero-search-go {
-      width: 100%;
-      margin-top: 0.25rem;
-    }
-  }
-
-  /* ── Trail shelf ────────────────────────────────────────────────────── */
-
-  .trail-tile { display: block; }
-
-  .trail-tile-photo {
-    position: relative;
-    overflow: hidden;
-    aspect-ratio: 4 / 3;
-    border-radius: 1rem;
-    background: color-mix(in srgb, currentColor 8%, transparent);
-    box-shadow: inset 0 0 0 1px color-mix(in srgb, currentColor 7%, transparent);
-    transition: box-shadow 0.25s ease, transform 0.25s ease;
-  }
-
-  .trail-tile:hover .trail-tile-photo {
-    box-shadow: inset 0 0 0 1px color-mix(in srgb, currentColor 7%, transparent), 0 14px 32px -16px rgb(6 32 24 / 45%);
-    transform: translateY(-2px);
+    .hero-search-go { width: 100%; margin-top: 0.25rem; }
   }
 
   .trail-tile-blank {
@@ -1302,578 +1068,34 @@
 
   .dark .trail-tile-blank { color: color-mix(in srgb, #a7f3d0 22%, transparent); }
 
-  /* The shelf swipes on a phone. No scrollbar under it, and a snap that
-     leaves the page gutter in place rather than slamming tiles to the edge. */
   .wl-shelf {
     scroll-padding-inline: 1rem;
     scrollbar-width: none;
   }
-
   .wl-shelf::-webkit-scrollbar { display: none; }
-
-  
-  
-
-  
-  
-  
-
-  
-
-  
-
-  
-  
-  
-  
-
-  
-  
-  
-  
-
-  /* ── Shared section furniture ───────────────────────────────────────── */
-
-  .data-ribbon {
-    color: var(--page-ink);
-    background: #d9e8df;
-  }
-
-  .dark .data-ribbon { background: #10251e; }
-
-  .section-paper { background: var(--page-paper); }
-  .section-muted { background: var(--page-muted); }
-
-  .section-kicker {
-    color: #08784c;
-    font-size: 0.75rem;
-    font-weight: 800;
-    letter-spacing: 0.17em;
-    text-transform: uppercase;
-  }
-
-  .dark .section-kicker { color: #6ee7b7; }
-
-  .feature-rule {
-    display: flex;
-    gap: 0.85rem;
-    padding-top: 1rem;
-    border-top: 1px solid color-mix(in srgb, currentColor 16%, transparent);
-  }
-
-  /* An icon is a flex item sitting next to a text block that wants all the
-     room, so it needs to be told not to give any of it up — otherwise every
-     feature rule and checklist here renders its glyph as a smear.
-     The SIZE is not set here: each icon carries its own `h-5 w-5` (or
-     `h-4 w-4`), and crosswind ranks icon utilities below sizing ones, so
-     those win over the icon's default `1em` on their own. */
-  .feature-rule > i,
-  .live-stage li > i,
-  .share-stage li > i {
-    flex: none;
-  }
-
-  .territory-plot {
-    position: relative;
-    overflow: hidden;
-    min-height: 32rem;
-    border: 1px solid color-mix(in srgb, currentColor 12%, transparent);
-    border-radius: 4.5rem 1.5rem 1.5rem 1.5rem;
-    color: #315d4b;
-    background: #dce9e1;
-  }
-
-  .dark .territory-plot {
-    color: #335d4d;
-    background: #0f1c18;
-  }
-
-  .territory-plot svg {
-    width: 100%;
-    height: 100%;
-    min-height: 32rem;
-  }
-
-  .plot-contours {
-    opacity: 0.3;
-    stroke-width: 2;
-  }
-
-  .territory-fill {
-    fill: #10b981;
-    opacity: 0.15;
-  }
-
-  .territory-route-shadow {
-    fill: none;
-    stroke: #06120f;
-    stroke-width: 22;
-    stroke-linecap: round;
-    stroke-linejoin: round;
-    opacity: 0.35;
-  }
-
-  .territory-route {
-    fill: none;
-    stroke: #10b981;
-    stroke-width: 11;
-    stroke-linecap: round;
-    stroke-linejoin: round;
-  }
-
-  .territory-start {
-    fill: #edf7f1;
-    stroke: #0b1b15;
-    stroke-width: 7;
-  }
-
-  .plot-caption {
-    position: absolute;
-    right: 2rem;
-    bottom: 2rem;
-    padding-left: 1rem;
-    border-left: 3px solid #10b981;
-  }
-
-  .plot-caption span,
-  .plot-caption strong { display: block; }
-
-  .plot-caption span {
-    font-size: 0.7rem;
-    font-weight: 800;
-    letter-spacing: 0.14em;
-    text-transform: uppercase;
-    opacity: 0.6;
-  }
-
-  .plot-caption strong {
-    margin-top: 0.2rem;
-    color: var(--page-ink);
-    font-size: 1.15rem;
-  }
-
-  /* ── Records board ──────────────────────────────────────────────────── */
-
-  /* Deliberately the light-surface twin of `.yard-board` below: same card
-     geometry and row rhythm, repainted for a paper section so the two boards
-     read as one product rather than two designs. */
-  .record-board {
-    padding: 1.5rem;
-    border: 1px solid color-mix(in srgb, currentColor 11%, transparent);
-    border-radius: 1.5rem;
-    background: var(--page-paper);
-    box-shadow: 0 24px 60px rgb(6 32 24 / 8%);
-  }
-
-  .dark .record-board { box-shadow: 0 28px 80px rgb(0 0 0 / 40%); }
-
-  .record-board-head {
-    display: flex;
-    align-items: flex-start;
-    justify-content: space-between;
-    gap: 1rem;
-    padding-bottom: 1rem;
-    border-bottom: 1px solid color-mix(in srgb, currentColor 10%, transparent);
-  }
-
-  .record-route {
-    font-weight: 700;
-    font-size: 1.05rem;
-    letter-spacing: -0.02em;
-  }
-
-  .record-meta {
-    margin-top: 0.2rem;
-    color: color-mix(in srgb, currentColor 55%, transparent);
-    font-size: 0.78rem;
-  }
-
-  .record-crown {
-    display: inline-flex;
-    flex-shrink: 0;
-    gap: 0.35rem;
-    align-items: center;
-    padding: 0.25rem 0.65rem;
-    border-radius: 9999px;
-    background: rgb(245 158 11 / 15%);
-    color: #b45309;
-    font-size: 0.66rem;
-    font-weight: 800;
-    letter-spacing: 0.1em;
-  }
-
-  .dark .record-crown { color: #fbbf24; }
-
-  .record-group {
-    margin-top: 1.1rem;
-    color: color-mix(in srgb, currentColor 50%, transparent);
-    font-size: 0.66rem;
-    font-weight: 800;
-    letter-spacing: 0.12em;
-    text-transform: uppercase;
-  }
-
-  .record-row {
-    display: grid;
-    grid-template-columns: 1.25rem 1fr auto auto;
-    gap: 0.85rem;
-    align-items: center;
-    padding: 0.7rem 0;
-    border-bottom: 1px solid color-mix(in srgb, currentColor 7%, transparent);
-  }
-
-  .record-rank {
-    color: color-mix(in srgb, currentColor 45%, transparent);
-    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-    font-size: 0.75rem;
-  }
-
-  .record-name {
-    font-size: 0.9rem;
-    font-weight: 600;
-  }
-
-  /* A time nobody has checked yet still shows, and still says so. That
-     honesty is the whole reason the verified ones are worth anything. */
-  .record-note {
-    color: #059669;
-    font-size: 0.66rem;
-    font-weight: 700;
-    letter-spacing: 0.06em;
-    text-transform: uppercase;
-  }
-
-  .dark .record-note { color: #34d399; }
-
-  .record-pending { color: #b45309; }
-
-  .dark .record-pending { color: #fbbf24; }
-
-  .record-time {
-    font-weight: 700;
-    font-size: 0.9rem;
-    font-variant-numeric: tabular-nums;
-  }
-
-  .record-live {
-    display: flex;
-    gap: 0.5rem;
-    align-items: center;
-    margin-top: 1.15rem;
-    color: color-mix(in srgb, currentColor 60%, transparent);
-    font-size: 0.75rem;
-  }
-
-  .record-live span {
-    width: 0.5rem;
-    height: 0.5rem;
-    flex-shrink: 0;
-    background: #ef4444;
-    border-radius: 9999px;
-  }
-
-  /* ── Live event board ───────────────────────────────────────────────── */
-
-  .live-stage { background: #07110f; }
-
-  .yard-board {
-    padding: 1.5rem;
-    border: 1px solid rgb(255 255 255 / 10%);
-    border-radius: 1.5rem;
-    background: linear-gradient(180deg, #0d1c17 0%, #0a1512 100%);
-    box-shadow: 0 28px 80px rgb(0 0 0 / 46%);
-  }
-
-  .yard-board-head {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    padding-bottom: 1rem;
-    border-bottom: 1px solid rgb(255 255 255 / 8%);
-  }
-
-  .yard-live {
-    display: inline-flex;
-    gap: 0.45rem;
-    align-items: center;
-    color: #fca5a5;
-    font-size: 0.68rem;
-    font-weight: 800;
-    letter-spacing: 0.16em;
-  }
-
-  .yard-live span {
-    width: 0.5rem;
-    height: 0.5rem;
-    background: #ef4444;
-    border-radius: 9999px;
-  }
-
-  .yard-clock {
-    color: #9fb3aa;
-    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-    font-size: 0.78rem;
-  }
-
-  .yard-row {
-    display: grid;
-    grid-template-columns: 1.5rem 1fr auto auto;
-    gap: 0.85rem;
-    align-items: center;
-    padding: 0.85rem 0;
-    border-bottom: 1px solid rgb(255 255 255 / 6%);
-  }
-
-  .yard-rank {
-    color: #6b8479;
-    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-    font-size: 0.75rem;
-  }
-
-  .yard-name {
-    color: #e7efeb;
-    font-size: 0.9rem;
-    font-weight: 600;
-  }
-
-  .yard-yards {
-    color: #9fb3aa;
-    font-size: 0.78rem;
-    font-variant-numeric: tabular-nums;
-  }
-
-  .yard-state {
-    padding: 0.18rem 0.6rem;
-    border-radius: 9999px;
-    font-size: 0.66rem;
-    font-weight: 800;
-    letter-spacing: 0.06em;
-    text-transform: uppercase;
-  }
-
-  .yard-in {
-    color: #6ee7b7;
-    background: rgb(16 185 129 / 14%);
-  }
-
-  .yard-out {
-    color: #cbb9a4;
-    background: rgb(255 255 255 / 6%);
-  }
-
-  .yard-foot {
-    margin-top: 1rem;
-    color: #7f948b;
-    font-size: 0.75rem;
-  }
-
-  /* ── Bento + share ──────────────────────────────────────────────────── */
-
-  .bento-copy,
-  .bento-small {
-    display: flex;
-    flex-direction: column;
-    padding: 2rem;
-    border: 1px solid color-mix(in srgb, currentColor 11%, transparent);
-    border-radius: 1.5rem;
-    background: var(--page-paper);
-  }
-
-  .bento-copy { justify-content: space-between; }
-
-  .bento-image {
-    overflow: hidden;
-    min-height: 34rem;
-    border-radius: 1.5rem 4.5rem 1.5rem 1.5rem;
-  }
-
-  .share-stage { background: #07110f; }
-
-  .share-cards {
-    position: relative;
-    min-height: 38rem;
-  }
 
   .share-square,
   .share-story {
     position: absolute;
     object-fit: contain;
-    border: 1px solid rgb(255 255 255 / 10%);
+    border: 1px solid rgb(15 23 42 / 12%);
     border-radius: 1.25rem;
-    box-shadow: 0 28px 80px rgb(0 0 0 / 46%);
+    box-shadow: 0 24px 60px -16px rgb(6 24 18 / 32%);
   }
 
-  .share-square {
-    bottom: 0;
-    left: 0;
-    width: 74%;
+  .dark .share-square,
+  .dark .share-story {
+    border-color: rgb(255 255 255 / 12%);
+    box-shadow: 0 28px 70px rgb(0 0 0 / 50%);
   }
 
-  .share-story {
-    top: 0;
-    right: 0;
-    width: 42%;
-  }
+  .share-square { bottom: 0; left: 0; width: 72%; }
+  .share-story { top: 0; right: 0; width: 41%; }
 
-  /* ── Phone ──────────────────────────────────────────────────────────── */
-
-  .app-visual {
-    display: flex;
-    flex-direction: column;
-    gap: 1.75rem;
-    align-items: center;
-  }
-
-  .qr-card {
-    display: none;
-    flex-direction: column;
-    gap: 0.75rem;
-    align-items: center;
-    padding: 1rem 1rem 0.85rem;
-    border: 1px solid color-mix(in srgb, currentColor 12%, transparent);
-    border-radius: 1.25rem;
-    background: var(--page-paper);
-  }
-
-  /* A QR is only useful to someone holding a DIFFERENT device. */
-  @media (min-width: 1024px) {
-    .qr-card { display: flex; }
-  }
-
-  /* The code paints its own white field and plate; this just sizes it. */
-  .qr-frame {
-    width: 8.5rem;
-    height: 8.5rem;
-  }
-
-  .qr-frame svg {
-    display: block;
-    width: 100%;
-    height: 100%;
-  }
-
-  .qr-caption {
-    font-size: 0.75rem;
-    font-weight: 600;
-    text-align: center;
-    color: color-mix(in srgb, currentColor 60%, transparent);
-  }
-
-  .phone-frame {
-    justify-self: center;
-    width: min(20rem, 84vw);
-    padding: 0.7rem;
-    border: 1px solid color-mix(in srgb, currentColor 14%, transparent);
-    border-radius: 2.75rem;
-    background: #0b1512;
-    box-shadow: 0 34px 80px -24px rgb(6 18 14 / 55%);
-  }
-
-  .phone-screen {
-    padding: 1.15rem 1.15rem 1rem;
-    color: #e7efeb;
-    border-radius: 2.15rem;
-    background: linear-gradient(180deg, #10221c 0%, #0a1512 100%);
-  }
-
-  .phone-status {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    color: #8ea79c;
-    font-size: 0.68rem;
-    font-weight: 600;
-  }
-
-  .phone-status-icons {
-    display: inline-flex;
-    gap: 0.3rem;
-    align-items: center;
-  }
-
-  .phone-eyebrow {
-    margin-top: 1.5rem;
-    color: #6ee7b7;
-    font-size: 0.66rem;
-    font-weight: 800;
-    letter-spacing: 0.16em;
-    text-transform: uppercase;
-  }
-
-  .phone-metric {
-    margin-top: 0.15rem;
-    font-family: 'Outfit', system-ui, sans-serif;
-    font-size: 3rem;
-    font-weight: 700;
-    letter-spacing: -0.04em;
-    line-height: 1;
-  }
-
-  .phone-metric span {
-    margin-left: 0.35rem;
-    color: #8ea79c;
-    font-size: 1rem;
-    font-weight: 600;
-  }
-
-  .phone-sub {
-    margin-top: 0.4rem;
-    color: #8ea79c;
-    font-size: 0.78rem;
-  }
-
-  .phone-map {
-    margin-top: 1.1rem;
-    overflow: hidden;
-    border-radius: 1.25rem;
-    background: #14251f;
-  }
-
-  .phone-map svg {
-    display: block;
-    width: 100%;
-  }
-
-  .phone-route-casing {
-    fill: none;
-    stroke: #061310;
-    stroke-width: 9;
-    stroke-linecap: round;
-  }
-
-  .phone-route {
-    fill: none;
-    stroke: #10b981;
-    stroke-width: 5;
-    stroke-linecap: round;
-  }
-
-  .phone-dot {
-    fill: #eafff6;
-    stroke: #0b1b15;
-    stroke-width: 3;
-  }
-
-  .phone-tabs {
-    display: flex;
-    gap: 0.5rem;
-    justify-content: center;
-    margin-top: 1.1rem;
-  }
-
-  .phone-tabs span {
-    width: 1.6rem;
-    height: 0.25rem;
-    background: rgb(255 255 255 / 12%);
-    border-radius: 9999px;
-  }
-
-  .phone-tab-on { background: #10b981 !important; }
-
-  /* ── Directory ──────────────────────────────────────────────────────── */
+  .qr-frame svg { display: block; width: 100%; height: 100%; }
 
   .directory-heading {
-    padding-bottom: 0.9rem;
+    padding-bottom: 0.85rem;
     border-bottom: 1px solid color-mix(in srgb, currentColor 14%, transparent);
     font-size: 1rem;
     font-weight: 700;
@@ -1882,14 +1104,14 @@
   .directory-columns {
     columns: 2;
     column-gap: 2.5rem;
-    margin-top: 1.1rem;
+    margin-top: 1rem;
   }
 
   .directory-link {
     display: block;
     padding: 0.28rem 0;
     color: color-mix(in srgb, currentColor 72%, transparent);
-    font-size: 0.95rem;
+    font-size: 0.9375rem;
     line-height: 1.5;
     break-inside: avoid;
     transition: color 0.15s ease;
@@ -1906,44 +1128,35 @@
   .directory-more {
     display: inline-block;
     margin-top: 1rem;
-    font-size: 0.9rem;
+    color: #047857;
+    font-size: 0.875rem;
     font-weight: 600;
     text-decoration: underline;
     text-underline-offset: 4px;
   }
 
-  .closing-field { background: #07110f; }
+  .dark .directory-more { color: #6ee7b7; }
 
   @media (max-width: 767px) {
-    .territory-plot {
-      min-height: 24rem;
-      border-radius: 3rem 1.25rem 1.25rem;
-    }
-
-    .territory-plot svg { min-height: 24rem; }
-    .share-cards { min-height: 31rem; }
     .directory-columns { columns: 1; }
   }
 
   @media (prefers-reduced-motion: no-preference) {
-    .hero-inner {
-      animation: hero-arrive 0.7s cubic-bezier(0.16, 1, 0.3, 1) both;
-    }
-
+    .hero-inner { animation: hero-arrive 0.65s cubic-bezier(0.16, 1, 0.3, 1) both; }
     .section-rise {
       animation: section-rise linear both;
       animation-timeline: view();
-      animation-range: entry 8% cover 32%;
+      animation-range: entry 6% cover 28%;
     }
   }
 
   @keyframes hero-arrive {
-    from { opacity: 0; transform: translateY(18px); }
+    from { opacity: 0; transform: translateY(16px); }
     to { opacity: 1; transform: none; }
   }
 
   @keyframes section-rise {
-    from { opacity: 0.45; transform: translateY(18px); }
+    from { opacity: 0.5; transform: translateY(16px); }
     to { opacity: 1; transform: none; }
   }
 </style>
