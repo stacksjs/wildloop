@@ -1,4 +1,4 @@
-import { readdir, readFile, stat } from 'node:fs/promises'
+import { lstat, readdir, readFile } from 'node:fs/promises'
 import { basename, join } from 'node:path'
 import { log as logDriver } from '@stacksjs/email'
 import { decodeHtmlEntities } from '@stacksjs/strings'
@@ -71,10 +71,11 @@ function previewFor(input: string): string {
     .replace(/<style[\s\S]*?<\/style>/gi, '')
     .replace(/<script[\s\S]*?<\/script>/gi, '')
     .replace(/<[^>]+>/g, ' ')
-  return decodeHtmlEntities(stripped)
-    .replace(/\s+/g, ' ')
-    .trim()
-    .slice(0, 140)
+  return textPreview(decodeHtmlEntities(stripped))
+}
+
+function textPreview(text: string): string {
+  return text.replace(/\s+/g, ' ').trim().slice(0, 140)
 }
 
 function validTimestamp(value: string, source: string): string {
@@ -84,12 +85,17 @@ function validTimestamp(value: string, source: string): string {
   return new Date(time).toISOString()
 }
 
+const MAX_CAPTURED_FILE_BYTES = 2 * 1024 * 1024
+
 function reasonFor(error: unknown): string {
-  return error instanceof Error ? error.message : String(error)
+  if (error instanceof TypeError)
+    return error.message
+  const code = (error as NodeJS.ErrnoException)?.code
+  return code ? `Could not read captured email (${code}).` : 'Could not read captured email.'
 }
 
 function headerValue(header: string, label: string): string {
-  const match = header.match(new RegExp(`^\\s*${label}:\\s*(.*)$`, 'im'))
+  const match = header.match(new RegExp(`^[ \\t]*${label}:[ \\t]*(.*)$`, 'im'))
   return match?.[1]?.trim() || ''
 }
 
@@ -102,10 +108,12 @@ async function diskMessage(name: string, directory: string): Promise<CapturedMai
   let body: string
   let metadata
   try {
-    [body, metadata] = await Promise.all([
-      readFile(filePath, 'utf8'),
-      stat(filePath),
-    ])
+    metadata = await lstat(filePath)
+    if (metadata.isSymbolicLink() || !metadata.isFile())
+      throw new TypeError(`Captured mail file ${safeName} must be a regular file.`)
+    if (metadata.size > MAX_CAPTURED_FILE_BYTES)
+      throw new TypeError(`Captured mail file ${safeName} exceeds the 2 MB preview limit.`)
+    body = await readFile(filePath, 'utf8')
   }
   catch (error) {
     if ((error as NodeJS.ErrnoException).code === 'ENOENT')
@@ -138,7 +146,7 @@ async function diskMessage(name: string, directory: string): Promise<CapturedMai
     subject,
     preview: previewFor(visible),
     sentAt: validTimestamp(capturedAt, safeName),
-    hasHtml: /<\w[\s>]/.test(visible),
+    hasHtml: /<[a-z][\w-]*(?=[\s/>])/i.test(visible),
     hasText: false,
     size: metadata.size,
     html: visible,
@@ -173,7 +181,7 @@ function memoryMessage(email: CapturedLogEmail, index: number): CapturedMailMess
     cc: formatAddress(email.cc),
     bcc: formatAddress(email.bcc),
     subject: email.subject,
-    preview: previewFor(html || text),
+    preview: html ? previewFor(html) : textPreview(text),
     sentAt,
     hasHtml: Boolean(html),
     hasText: Boolean(text),
@@ -183,12 +191,25 @@ function memoryMessage(email: CapturedLogEmail, index: number): CapturedMailMess
   }
 }
 
-function memoryMessages(): CapturedMailMessage[] {
-  return LogEmailDriver.captured().map(memoryMessage)
+function dedupeKey(message: CapturedMailSummary): string {
+  return JSON.stringify([message.sentAt, message.from, message.to, message.cc, message.bcc, message.subject.trim(), message.preview])
 }
 
-function dedupeKey(message: CapturedMailSummary): string {
-  return `${message.sentAt}|${message.from}|${message.to}|${message.subject}`
+function memoryMessages(problems?: CapturedMailProblem[]): CapturedMailMessage[] {
+  const memory: CapturedMailMessage[] = []
+  LogEmailDriver.captured().forEach((email, index) => {
+    try {
+      memory.push(memoryMessage(email, index))
+    }
+    catch (error) {
+      problems?.push({ capture: `mem:${index}`, reason: reasonFor(error) })
+    }
+  })
+  return memory
+}
+
+function withText(disk: CapturedMailMessage, memory: CapturedMailMessage): CapturedMailMessage {
+  return { ...disk, text: memory.text, hasText: true }
 }
 
 /**
@@ -221,36 +242,48 @@ export async function listCapturedMail(directory = capturedMailDirectory()): Pro
   }
 
   const problems: CapturedMailProblem[] = []
+  const htmlNames = names
+    .filter(name => name.endsWith('.html'))
+    .sort((a, b) => b.localeCompare(a))
+    .slice(0, 200)
 
-  const disk = await Promise.all(
-    names.filter(name => name.endsWith('.html')).map(async (name) => {
-      try {
-        return await diskMessage(name, directory)
-      }
-      catch (error) {
-        problems.push({ capture: name, reason: reasonFor(error) })
-        return null
-      }
-    }),
-  )
+  const disk: Array<CapturedMailMessage | null> = []
+  const BATCH_SIZE = 16
+  for (let i = 0; i < htmlNames.length; i += BATCH_SIZE) {
+    const batch = await Promise.all(
+      htmlNames.slice(i, i + BATCH_SIZE).map(async (name) => {
+        try {
+          return await diskMessage(name, directory)
+        }
+        catch (error) {
+          problems.push({ capture: name, reason: reasonFor(error) })
+          return null
+        }
+      }),
+    )
+    disk.push(...batch)
+  }
 
-  const memory: CapturedMailMessage[] = []
-  LogEmailDriver.captured().forEach((email, index) => {
-    try {
-      memory.push(memoryMessage(email, index))
-    }
-    catch (error) {
-      problems.push({ capture: `mem:${index}`, reason: reasonFor(error) })
-    }
-  })
-
-  const seen = new Set<string>()
-  const messages: CapturedMailSummary[] = []
-  for (const message of [...disk.filter((entry): entry is CapturedMailMessage => entry !== null), ...memory]) {
+  // Each send can have a disk and a memory copy. Match these one-to-one,
+  // never collapse distinct sends within either source.
+  const diskCopies = new Map<string, number[]>()
+  const merged = disk.filter((entry): entry is CapturedMailMessage => entry !== null)
+  merged.forEach((message, index) => {
     const key = dedupeKey(message)
-    if (seen.has(key))
-      continue
-    seen.add(key)
+    const copies = diskCopies.get(key) ?? []
+    copies.push(index)
+    diskCopies.set(key, copies)
+  })
+  for (const message of memoryMessages(problems)) {
+    const index = diskCopies.get(dedupeKey(message))?.pop()
+    if (index === undefined)
+      merged.push(message)
+    else if (message.hasText)
+      merged[index] = withText(merged[index]!, message)
+  }
+
+  const messages: CapturedMailSummary[] = []
+  for (const message of merged) {
     messages.push({
       id: message.id,
       source: message.source,
@@ -278,15 +311,25 @@ export async function listCapturedMail(directory = capturedMailDirectory()): Pro
 }
 
 export async function showCapturedMail(id: string, directory = capturedMailDirectory()): Promise<CapturedMailMessage | null> {
-  if (id.startsWith('disk:'))
-    return diskMessage(id.slice(5), directory)
+  if (id.startsWith('disk:')) {
+    const disk = await diskMessage(id.slice(5), directory)
+    if (!disk)
+      return null
+    // The bounded log buffer can rotate between listing and opening a message.
+    const key = dedupeKey(disk)
+    const memory = memoryMessages().find(message => message.hasText && dedupeKey(message) === key)
+    return memory ? withText(disk, memory) : disk
+  }
 
   const memoryMatch = id.match(/^mem:(\d+):(\d+)$/)
   if (memoryMatch) {
     const timestamp = Number(memoryMatch[1])
     const index = Number(memoryMatch[2])
-    const message = memoryMessages()[index]
-    return message && message.id === `mem:${timestamp}:${index}` ? message : null
+    const raw = LogEmailDriver.captured()[index]
+    if (!raw)
+      return null
+    const message = memoryMessage(raw, index)
+    return message.id === `mem:${timestamp}:${index}` ? message : null
   }
 
   throw new TypeError('Captured email id must use the disk or memory format.')

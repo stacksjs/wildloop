@@ -31,7 +31,8 @@ export default new Action({
     if (denied)
       return denied
 
-    await shippings.tracking.startRoute(id)
+    if (!await shippings.tracking.tryStartRoute(id))
+      return response.json({ message: 'This delivery route is closed.' }, 409)
 
     return response.json({ id, status: 'active' })
   },

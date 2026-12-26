@@ -36,6 +36,7 @@ custom-cli
 .idea
 .stacks
 .vscode
+.agents/skills
 .cursor
 .zed
 ./test.ts

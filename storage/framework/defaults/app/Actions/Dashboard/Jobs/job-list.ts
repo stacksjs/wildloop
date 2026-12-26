@@ -1,6 +1,10 @@
-import { db } from '@stacksjs/database/runtime'
+import { db, getDatabaseDialect } from '@stacksjs/database/runtime'
+import { asText } from '../Commerce/commerce-sql'
+import { containsPattern, lowerLike } from '../Content/content-list'
 import type { DashboardJobStatus, ModelRecord, NormalizedJob } from './job-records'
 import { normalizeActiveJob, normalizeFailedJob, parseJobReference } from './job-records'
+
+const MAX_JOB_LIST_WINDOW = 10_000
 
 /**
  * One page of the Jobs list, read by the database (stacksjs/stacks#3201).
@@ -72,8 +76,12 @@ function activeQuery(query: JobListQuery): any | null {
     if ((states.has('queued') && states.has('processing')) || 'job-'.includes(term))
       return chain
     const id = idNamed(term, 'job')
+    const pattern = containsPattern(term)
+    const dialect = getDatabaseDialect()
     chain = chain.whereGroup((group: any) => {
-      let match = group.whereLike('queue', `%${term}%`).orWhereLike('payload', `%${term}%`)
+      let match = group
+        .whereRaw(lowerLike(asText('queue', dialect), pattern))
+        .orWhereRaw(lowerLike(asText('payload', dialect), pattern))
       if (id !== null)
         match = match.orWhere('id', '=', id)
       if (states.has('queued'))
@@ -97,11 +105,14 @@ function failedQuery(query: JobListQuery): any | null {
   const term = query.search.toLowerCase()
   if (term && !statesNamed(term).has('failed') && !'failed-'.includes(term)) {
     const id = idNamed(term, 'failed')
+    const pattern = containsPattern(term)
+    const dialect = getDatabaseDialect()
     chain = chain.whereGroup((group: any) => {
-      let match = group.whereLike('queue', `%${term}%`)
-        .orWhereLike('payload', `%${term}%`)
-        .orWhereLike('exception', `%${term}%`)
-        .orWhereLike('connection', `%${term}%`)
+      let match = group
+        .whereRaw(lowerLike(asText('queue', dialect), pattern))
+        .orWhereRaw(lowerLike(asText('payload', dialect), pattern))
+        .orWhereRaw(lowerLike(asText('exception', dialect), pattern))
+        .orWhereRaw(lowerLike(asText('connection', dialect), pattern))
       if (id !== null)
         match = match.orWhere('id', '=', id)
       return match
@@ -147,8 +158,9 @@ export async function readJobPage(query: JobListQuery): Promise<JobListPage> {
   ])
 
   const total = activeTotal + failedTotal
-  const page = Math.min(query.page, Math.max(1, Math.ceil(total / query.perPage)))
-  const limit = page * query.perPage
+  const maxPageByWindow = Math.max(1, Math.floor(MAX_JOB_LIST_WINDOW / Math.max(1, query.perPage)))
+  const page = Math.min(query.page, maxPageByWindow, Math.max(1, Math.ceil(total / query.perPage)))
+  const limit = Math.min(MAX_JOB_LIST_WINDOW, page * query.perPage)
 
   const [activeRows, failedRows] = await Promise.all([
     activeTotal > 0 ? newestRows(activeQuery(query), limit) : Promise.resolve([]),

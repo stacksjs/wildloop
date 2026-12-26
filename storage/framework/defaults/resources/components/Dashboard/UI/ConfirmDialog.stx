@@ -1,3 +1,4 @@
+@import('./Button')
 <script client>
 type ConfirmVariant = 'danger' | 'warning'
 
@@ -41,11 +42,11 @@ function iconName(): string {
   :description="description()"
   :closable="!busy()"
   role="alertdialog"
-  size="sm"
+  size="md"
   @close="close"
 >
   <template #header-leading>
-    <div class="shrink-0 p-2.5 rounded-lg" :class="iconClass()">
+    <div aria-hidden="true" class="shrink-0 p-2.5 rounded-lg" :class="iconClass()">
       <span class="block h-5 w-5" :class="iconName()"></span>
     </div>
   </template>
@@ -61,6 +62,7 @@ function iconName(): string {
       <div class="flex gap-2 items-center justify-end">
         <Button
           variant="secondary"
+          autofocus
           :disabled="busy()"
           @click="close"
         >

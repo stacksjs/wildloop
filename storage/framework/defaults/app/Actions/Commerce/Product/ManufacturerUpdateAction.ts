@@ -4,6 +4,7 @@ import { products } from '@stacksjs/commerce'
 import { toSnakeCaseKeys } from '@stacksjs/orm'
 import { response } from '@stacksjs/router'
 import { commerceIdentifier, commerceNotFound } from '../commerce-action'
+import { normalizeFlag } from './product-input'
 
 export default new Action({
   name: 'Manufacturer Update',
@@ -17,7 +18,16 @@ export default new Action({
     const { id } = identifier
 
     await request.validate()
-    const data = toSnakeCaseKeys(request.all())
+    const data = toSnakeCaseKeys(request.only([
+      'manufacturer',
+      'description',
+      'country',
+      'featured',
+    ]))
+    const flagError = normalizeFlag(data, 'featured')
+    if (flagError)
+      return flagError
+
     const model = await products.manufacturers.update(id, data)
     if (!model)
       return commerceNotFound('Manufacturer', id)

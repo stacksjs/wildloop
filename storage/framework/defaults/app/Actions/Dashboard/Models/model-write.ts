@@ -8,6 +8,7 @@
  */
 import { GDPR_SUBJECT_MODEL } from '@stacksjs/orm'
 import { resolveDashboardModel } from '../../../../resources/functions/dashboard/model-access'
+import { SENSITIVE_MODEL_COLUMNS } from '../../../../resources/functions/dashboard/model-columns'
 import { dashboardOperationalIssue } from '../dashboard-response'
 import { modelApiConfiguration } from './model-api'
 import { type ModelFieldDisplay, modelFieldOverrides } from './model-fields'
@@ -19,13 +20,8 @@ export const PROTECTED_COLUMNS: ReadonlySet<string> = new Set([
   'uuid',
   'created_at',
   'updated_at',
-  'password',
-  'remember_token',
-  'api_token',
-  'access_token',
-  'refresh_token',
-  'secret',
-  'two_factor_secret',
+  'deleted_at',
+  ...SENSITIVE_MODEL_COLUMNS,
 ])
 
 export function slugToPascal(str: string): string {
@@ -161,6 +157,11 @@ const humanize = humanizeIdentifier
 function defaultColumnLabel(column: string): string {
   if (column === 'updated_at')
     return 'Last Updated'
+  // The auth trait's flag is the authenticator app alone: a passkey is a
+  // second factor too, and an account's page says which it has under
+  // Two-Factor (stacksjs/stacks#3601).
+  if (column === 'two_factor_enabled')
+    return 'Authenticator App'
   const label = humanize(column)
   return /_(?:at|on)$/.test(column) ? label.replace(/\s+(?:At|On)$/, '') : label
 }
@@ -201,11 +202,8 @@ export function modelSchemaColumns(Model: any): string[] {
   for (const name of Object.keys(Model?.attributes ?? {}))
     add(snakeCase(name))
 
-  for (const relation of Model?.belongsTo ?? []) {
-    const name = typeof relation === 'string' ? relation : relation?.model
-    if (typeof name === 'string' && name.trim())
-      add(`${snakeCase(name)}_id`)
-  }
+  for (const relation of belongsToRelations(Model))
+    add(relation.column)
 
   const traits = Model?.traits ?? {}
   if (traits.useUuid)
@@ -343,14 +341,15 @@ export function isErasureSubject(Model: any): boolean {
  * other field error these endpoints return.
  */
 export function duplicateFieldErrors(Model: any, columns: string[], error?: unknown): Record<string, string[]> {
+  const combination = duplicateIndexErrors(Model, columns, error)
+  if (Object.keys(combination).length > 0)
+    return combination
   const errors: Record<string, string[]> = {}
   for (const [name, definition] of Object.entries((Model?.attributes ?? {}) as Record<string, any>)) {
     if (definition?.unique === true && columns.includes(snakeCase(name)))
       errors[name] = [`${modelColumnLabel(Model, name)} is already in use.`]
   }
-  if (Object.keys(errors).length > 0)
-    return errors
-  return duplicateIndexErrors(Model, columns, error)
+  return errors
 }
 
 /**
@@ -474,6 +473,9 @@ export function modelCreateFields(Model: any): ModelCreateField[] {
   for (const relation of belongsToRelations(Model)) {
     if (isProtectedField(relation.field))
       continue
+    const declaredAttribute = attributes[relation.field] ?? attributes[relation.column]
+    if (declaredAttribute && (!declaredAttribute.fillable || declaredAttribute.hidden))
+      continue
     const help = overrides[relation.column]?.help
     const asRelation = {
       type: 'relation' as const,
@@ -481,17 +483,17 @@ export function modelCreateFields(Model: any): ModelCreateField[] {
       relation: { model: relation.model, slug: relation.slug, label: humanize(relation.model) },
       ...(help ? { help } : {}),
     }
-    const declared = fields.find(field => field.name === relation.field)
+    const declared = fields.find(field => field.name === relation.field || field.name === relation.column)
     if (declared) {
-      Object.assign(declared, asRelation, { options: [] })
+      Object.assign(declared, asRelation, { name: relation.field, options: [] })
       continue
     }
     fields.push({ name: relation.field, required: false, defaultValue: '', options: [], ...asRelation })
   }
 
   return fields.sort((left, right) => {
-    const leftOrder = attributes[left.name]?.order ?? Number.MAX_SAFE_INTEGER
-    const rightOrder = attributes[right.name]?.order ?? Number.MAX_SAFE_INTEGER
+    const leftOrder = (attributes[left.name] ?? attributes[snakeCase(left.name)])?.order ?? Number.MAX_SAFE_INTEGER
+    const rightOrder = (attributes[right.name] ?? attributes[snakeCase(right.name)])?.order ?? Number.MAX_SAFE_INTEGER
     return leftOrder - rightOrder
   })
 }
@@ -537,20 +539,41 @@ export function modelWritableColumns(Model: any): string[] {
   return modelCreateFields(Model).map(field => snakeCase(field.name))
 }
 
+/** Check the local day before Date can roll an impossible day into the next month. */
+export function isModelDate(value: unknown, withTime = false): value is string {
+  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}(?:$|[T ])/i.test(value))
+    return false
+  const day = value.slice(0, 10)
+  const date = new Date(day)
+  if (!Number.isFinite(date.getTime()) || date.toISOString().slice(0, 10) !== day)
+    return false
+  return withTime ? Number.isFinite(Date.parse(value)) : value === day
+}
+
 /** A moment as the framework stores one: UTC, `YYYY-MM-DD HH:MM:SS`. */
 function storedMoment(date: Date): string {
   return date.toISOString().slice(0, 19).replace('T', ' ')
 }
 
 function normalizeModelValue(type: ModelCreateField['type'], value: unknown, rule?: any): unknown {
-  if (type === 'number' || type === 'relation') {
+  if (type === 'relation')
+    return value === '' || value == null ? null : parseRowId(value) ?? value
+  if (type === 'number') {
     if (value === '' || value === null || value === undefined)
       return null
-    const number = Number(value)
-    return Number.isFinite(number) ? number : value
+    return typeof value === 'string' && /^[+-]?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?$/i.test(value.trim())
+      ? Number(value)
+      : value
   }
-  if (type === 'boolean')
-    return value === true || value === 1 || value === '1' || value === 'true' || value === 'on'
+  if (type === 'boolean') {
+    if (value === '' || value === null || value === undefined)
+      return null
+    if (value === true || value === 1 || value === '1' || value === 'true' || value === 'on')
+      return true
+    if (value === false || value === 0 || value === '0' || value === 'false' || value === 'off')
+      return false
+    return value
+  }
   if (type === 'datetime' && typeof value === 'string' && value.trim()) {
     // The form sends the instant with its offset, so the visitor's zone is
     // already accounted for. Stored the way the framework writes every other
@@ -568,14 +591,28 @@ function normalizeModelValue(type: ModelCreateField['type'], value: unknown, rul
   return value
 }
 
+export function isSafeUploadUrl(value: unknown): boolean {
+  if (typeof value !== 'string')
+    return false
+  const trimmed = value.trim()
+  if (!trimmed || /[\u0000-\u001F\u007F]/.test(trimmed))
+    return false
+  if (trimmed.startsWith('/'))
+    return !trimmed.startsWith('//') && !trimmed.includes('\\')
+  try {
+    const parsed = new URL(trimmed)
+    return parsed.protocol === 'http:' || parsed.protocol === 'https:'
+  }
+  catch {
+    return false
+  }
+}
+
 function normalizeValidationValue(rule: any, value: unknown): unknown {
   if (typeof value !== 'string')
     return value
   if (rule?.name === 'date') {
-    const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value)
-    if (!match)
-      return value
-    return new Date(Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3])))
+    return new Date(value)
   }
   if (rule?.name === 'datetime') {
     const parsed = new Date(value)
@@ -593,6 +630,8 @@ export function prepareModelFields(
   Model: any,
   body: Record<string, unknown>,
   partial = false,
+  /** Relation fields whose model is keyed by a string it declares ({@link stringKeyedRelations}). */
+  stringKeyed: ReadonlySet<string> = new Set(),
 ): PreparedModelFields {
   const data: Record<string, unknown> = {}
   const errors: Record<string, string[]> = {}
@@ -608,26 +647,68 @@ export function prepareModelFields(
       continue
     }
 
+    const definition = attributes[field.name] ?? attributes[column]
     const rawValue = hasAttribute ? body[field.name] : body[column]
-    const value = normalizeModelValue(field.type, rawValue, attributes[field.name]?.validation?.rule)
+    // A link to a record keyed by a string it declares keeps that string.
+    const keyedByString = field.type === 'relation' && stringKeyed.has(field.name)
+    const value = keyedByString
+      ? (rawValue === '' || rawValue === null || rawValue === undefined ? null : parseStringKey(rawValue) ?? rawValue)
+      : normalizeModelValue(field.type, rawValue, definition?.validation?.rule)
     if ((value === '' || value === null || value === undefined) && field.required) {
       errors[field.name] = [`${field.label} is required.`]
       continue
     }
     if ((value === '' || value === null || value === undefined) && !field.required) {
-      if (partial)
+      if (partial) {
+        data[field.name] = value === '' && definition?.nullable === false ? '' : null
+      }
+      else if (rawValue === null && definition?.default !== undefined && definition?.nullable !== false) {
         data[field.name] = null
+      }
       continue
     }
 
+    if ((field.type === 'date' || field.type === 'datetime') && !isModelDate(rawValue, field.type === 'datetime')) {
+      errors[field.name] = [`${field.label} must be a valid ${field.type === 'date' ? 'date' : 'date and time'}.`]
+      continue
+    }
+
+    if (field.type === 'number' && (typeof value !== 'number' || !Number.isFinite(value) || (Number.isInteger(value) && !Number.isSafeInteger(value)))) {
+      errors[field.name] = [`${field.label} must be a number within the supported range.`]
+      continue
+    }
+
+    if (field.type === 'boolean' && typeof value !== 'boolean') {
+      errors[field.name] = [`${field.label} must be true or false.`]
+      continue
+    }
+
+    if (field.type === 'json' && typeof value === 'string') {
+      try {
+        JSON.parse(value)
+      }
+      catch {
+        errors[field.name] = [`${field.label} must be valid JSON.`]
+        continue
+      }
+    }
+
     // An id is a whole number above zero, whatever else the field's own rule
-    // allows. Whether that record exists is the database's to say.
-    if (field.type === 'relation' && !(typeof value === 'number' && Number.isSafeInteger(value) && value > 0)) {
+    // allows, unless the record it points at is keyed by a string (stacksjs/stacks#3350).
+    // Whether that record exists is the database's to say.
+    const validLink = keyedByString
+      ? rowKeyShape(value) !== null
+      : typeof value === 'number' && Number.isSafeInteger(value) && value > 0
+    if (field.type === 'relation' && !validLink) {
       errors[field.name] = [`${field.label} must be chosen from the list.`]
       continue
     }
 
-    const definition = attributes[field.name]
+    if (field.type === 'upload' && !isSafeUploadUrl(value)) {
+      errors[field.name] = [`${field.label} must be an http(s) URL or a relative upload path.`]
+      continue
+    }
+
     const rule = definition?.validation?.rule
     if (rule && typeof rule.validate === 'function') {
       const result = rule.validate(normalizeValidationValue(rule, value))
@@ -685,7 +766,64 @@ export async function resolveWritableModel(slug: string, operation?: ModelWriteO
   return { Model, modelName }
 }
 
+/** A row's key as a route names it: an auto-increment number, or a declared key's own value. */
+export type RowKey = number | string
+
+/** The column a model's rows are keyed by: its declared `primaryKey`, else `id`. */
+export function modelRowKey(Model: any): string {
+  return snakeCase(String(Model?.primaryKey || 'id'))
+}
+
+/**
+ * The row key a dashboard route names, for this model (stacksjs/stacks#3350).
+ *
+ * An auto-incrementing key, `id` or a declared one, is a positive integer:
+ * Postgres will not compare an integer column with a string. A key the model
+ * declares with `autoIncrement: false` (`worker_id`, a slug, a UUID) is its
+ * value as given, up to 512 characters.
+ */
+export function parseRowKey(Model: any, raw: unknown): RowKey | null {
+  if (Model?.autoIncrement !== false)
+    return parseRowId(raw)
+  return parseStringKey(raw)
+}
+
+function parseStringKey(raw: unknown): string | null {
+  const value = rowKeyShape(raw)
+  return value === null ? null : String(value)
+}
+
+/**
+ * The relation fields of a model whose related model is keyed by a string it
+ * declares (`autoIncrement: false`): those links are that string, not a number.
+ */
+export async function stringKeyedRelations(Model: any): Promise<Set<string>> {
+  const keyed = new Set<string>()
+  for (const relation of belongsToRelations(Model)) {
+    const Related = await resolveDashboardModel(relation.model).catch(() => null)
+    if (Related?.autoIncrement === false)
+      keyed.add(relation.field)
+  }
+  return keyed
+}
+
+/**
+ * A row key's shape, before the model it belongs to is known: a positive
+ * integer, or a non-empty string of at most 512 characters. Read against the
+ * model with {@link parseRowKey} once it is.
+ */
+export function rowKeyShape(raw: unknown): RowKey | null {
+  if (typeof raw === 'number')
+    return Number.isSafeInteger(raw) && raw > 0 ? raw : null
+  return typeof raw === 'string' && raw.length > 0 && raw.length <= 512 ? raw : null
+}
+
 export function parseRowId(raw: unknown): number | null {
-  const id = Number.parseInt(String(raw ?? ''), 10)
-  return Number.isFinite(id) && id > 0 ? id : null
+  if (typeof raw !== 'string' && typeof raw !== 'number')
+    return null
+  const text = String(raw)
+  if (!/^[1-9]\d*$/.test(text))
+    return null
+  const id = Number(text)
+  return Number.isSafeInteger(id) && id > 0 ? id : null
 }

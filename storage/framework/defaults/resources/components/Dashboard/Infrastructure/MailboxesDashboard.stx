@@ -1,3 +1,10 @@
+@import('../UI/Button', '../UI/EmptyState')
+<script server>
+import { dashboardPageVisibility } from '@stacksjs/defaults/resources/functions/dashboard/page-availability'
+
+export const dashboardLinkAvailable = dashboardPageVisibility()
+</script>
+
 <script client>
 import type {
   DashboardMailbox,
@@ -101,11 +108,16 @@ function closeMailbox(): void {
   selectedMailbox.set(null)
 }
 
+let loadSeq = 0
+
 async function loadMailboxes(): Promise<void> {
+  const req = ++loadSeq
   loading.set(true)
   loadError.set('')
   try {
     const result = await dashboardApi<DashboardMailboxSnapshot>('/api/dashboard/mailboxes')
+    if (req !== loadSeq)
+      return
     mailboxes.set(Array.isArray(result.mailboxes) ? result.mailboxes : [])
     domains.set(Array.isArray(result.domains) ? result.domains : [])
     from.set(result.from || { name: null, address: null })
@@ -121,6 +133,8 @@ async function loadMailboxes(): Promise<void> {
     generatedAt.set(result.generatedAt || '')
   }
   catch (error) {
+    if (req !== loadSeq)
+      return
     mailboxes.set([])
     domains.set([])
     from.set({ name: null, address: null })
@@ -137,7 +151,8 @@ async function loadMailboxes(): Promise<void> {
     loadError.set(error instanceof Error ? error.message : 'Mailbox configuration could not be loaded.')
   }
   finally {
-    loading.set(false)
+    if (req === loadSeq)
+      loading.set(false)
   }
 }
 
@@ -161,10 +176,14 @@ onMount(() => {
       <p class="mt-1 max-w-2xl text-neutral-500 text-sm dark:text-neutral-400">The mailboxes and mail server set up in config/email.ts. This page shows your settings, not whether mail is being delivered.</p>
     </div>
     <div class="flex gap-2 items-center">
+      @if(dashboardLinkAvailable('/inbox/activity'))
       <Button tag="a" href="/inbox/activity" variant="secondary">Mail activity</Button>
+      @endif
+      @if(dashboardLinkAvailable('/inbox'))
       <Button tag="a" href="/inbox">Open inbox</Button>
+      @endif
       <Button variant="secondary" iconOnly :loading="loading()" ariaLabel="Refresh mailbox configuration" @click="loadMailboxes">
-        <span :if="!loading()" class="h-4 w-4 i-hugeicons-refresh"></span>
+        <span aria-hidden="true" :if="!loading()" class="h-4 w-4 i-hugeicons-refresh"></span>
       </Button>
     </div>
   </header>
@@ -206,7 +225,7 @@ onMount(() => {
       </dl>
       <div class="grid gap-2 sm:grid-cols-2 lg:grid-cols-3 mt-5">
         <div :for="feature in server().features" class="flex gap-3 items-center p-3 bg-neutral-50 dark:bg-neutral-800 rounded-lg">
-          <span :class="'shrink-0 h-4 w-4 ' + (feature.enabled ? 'text-green-500 i-hugeicons-checkmark-circle-02' : 'text-neutral-400 i-hugeicons-cancel-circle')"></span>
+          <span aria-hidden="true" :class="'shrink-0 h-4 w-4 ' + (feature.enabled ? 'text-green-500 i-hugeicons-checkmark-circle-02' : 'text-neutral-400 i-hugeicons-cancel-circle')"></span>
           <span class="min-w-0">
             <span class="block text-neutral-700 text-sm dark:text-neutral-300">{{ featureLabel(feature) }}</span>
             <span :if="featureMeaning(feature)" class="block text-neutral-500 text-xs dark:text-neutral-400">{{ featureMeaning(feature) }}</span>
@@ -233,16 +252,13 @@ onMount(() => {
       <div class="sm:w-72"><SearchFilter v-model:searchValue="search" placeholder="Search mailboxes" ariaLabel="Search mailboxes" /></div>
     </div>
 
-    <div :if="loading()" class="flex items-center justify-center mt-4 py-16 text-neutral-500 text-sm dark:text-neutral-400 bg-white dark:bg-neutral-900 border border-neutral-200 rounded-xl dark:border-neutral-700">
-      <span class="mr-2 h-5 w-5 animate-spin i-hugeicons-loading-03"></span>
-      Loading mailbox configuration...
-    </div>
+    <div :if="loading()" class="mt-4"><SkeletonCards label="Loading mailboxes" :count="6" :columns="3" :lines="2" :mark="true" /></div>
 
     <EmptyState :if="!loading() && !loadError() && filteredMailboxes().length === 0" icon="i-hugeicons-mail-01" :title="mailboxes().length ? 'No matching mailboxes' : 'No mailboxes configured'" :description="mailboxes().length ? 'Adjust the mailbox search.' : 'Add mailbox names to config/email.ts, then refresh this page.'" />
 
     <div :if="!loading() && filteredMailboxes().length > 0" class="grid gap-3 grid-cols-1 md:grid-cols-2 xl:grid-cols-3 mt-4">
       <button :for="mailbox in filteredMailboxes()" type="button" class="flex gap-4 items-center p-4 w-full text-left bg-white dark:bg-neutral-900 hover:bg-neutral-50 dark:hover:bg-neutral-800 border border-neutral-200 rounded-xl dark:border-neutral-700" @click="inspectMailbox(mailbox)">
-        <span class="flex items-center justify-center shrink-0 h-10 w-10 text-blue-600 dark:text-blue-300 bg-blue-50 dark:bg-blue-950/30 rounded-xl"><span class="h-5 w-5 i-hugeicons-mail-01"></span></span>
+        <span class="flex items-center justify-center shrink-0 h-10 w-10 text-blue-600 dark:text-blue-300 bg-blue-50 dark:bg-blue-950/30 rounded-xl"><span aria-hidden="true" class="h-5 w-5 i-hugeicons-mail-01"></span></span>
         <span class="flex-1 min-w-0"><span class="block font-semibold text-neutral-900 text-sm truncate dark:text-white">{{ mailbox.email }}</span><span class="block mt-1 text-neutral-500 text-xs dark:text-neutral-400">{{ mailbox.username }}</span></span>
         <CloudStatusBadge :status="mailbox.status" />
       </button>
@@ -258,7 +274,7 @@ onMount(() => {
           <p class="mt-1 break-all text-neutral-500 text-xs dark:text-neutral-400">Forwards to {{ forward.destinations.join(', ') || 'no destinations' }}</p>
         </div>
       </div>
-      <p :if="forwards().length === 0" class="p-5 text-neutral-500 text-sm dark:text-neutral-400">No forwarding rules configured.</p>
+      <p :if="!loading() && !loadError() && forwards().length === 0" class="p-5 text-neutral-500 text-sm dark:text-neutral-400">No forwarding rules configured.</p>
     </div>
 
     <div class="overflow-hidden bg-white dark:bg-neutral-900 border border-neutral-200 rounded-xl dark:border-neutral-700">
@@ -266,8 +282,8 @@ onMount(() => {
       <dl :if="server().storage.length > 0" class="grid gap-4 sm:grid-cols-2 p-5 text-sm">
         <div :for="item in server().storage"><dt class="capitalize text-neutral-500 dark:text-neutral-400">{{ storageLabel(item) }}</dt><dd class="mt-1 font-medium text-neutral-900 dark:text-white">{{ item.value }}</dd></div>
       </dl>
-      <p :if="server().storage.length === 0" class="p-5 text-neutral-500 text-sm dark:text-neutral-400">No storage policy configured.</p>
-      <p :if="generatedAt()" class="px-5 py-3 text-neutral-500 text-xs dark:text-neutral-500 bg-neutral-50 dark:bg-neutral-800/50 border-neutral-100 border-t dark:border-neutral-800">Snapshot {{ formatDate(generatedAt()) }}</p>
+      <p :if="!loading() && !loadError() && server().storage.length === 0" class="p-5 text-neutral-500 text-sm dark:text-neutral-400">No storage policy configured.</p>
+      <p :if="generatedAt()" class="px-5 py-3 text-neutral-500 text-xs dark:text-neutral-400 bg-neutral-50 dark:bg-neutral-800/50 border-neutral-100 border-t dark:border-neutral-800">Snapshot {{ formatDate(generatedAt()) }}</p>
     </div>
   </section>
 

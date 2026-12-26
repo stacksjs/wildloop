@@ -1,3 +1,4 @@
+@import('../../UI/Button')
 <script client>
 import { dashboardApi } from '../../../../../functions/dashboard-api'
 import { pushToast } from '../../../../../functions/toasts'
@@ -26,6 +27,7 @@ interface ShippingMethodPayload {
 }
 
 const records = state<ShippingMethodRecord[]>([])
+const defaultCurrency = state('USD')
 const loading = state(true)
 const loadError = state('')
 const search = state('')
@@ -114,13 +116,15 @@ function setEditorError(message: string): void {
 }
 
 async function saveMethod(payload: ShippingMethodPayload): Promise<void> {
+  if (saving())
+    return
   saving.set(true)
   editorError.set('')
   try {
     const current = editing()
     const updated = await dashboardApi<ShippingMethodRecord>(
       current
-        ? `/api/dashboard/commerce/shipping-methods/${current.id}`
+        ? `/api/dashboard/commerce/shipping-methods/${encodeURIComponent(String(current.id))}`
         : '/api/dashboard/commerce/shipping-methods',
       {
         method: current ? 'PATCH' : 'POST',
@@ -163,12 +167,12 @@ function closeDelete(): void {
 
 async function confirmDelete(): Promise<void> {
   const current = deleting()
-  if (!current)
+  if (!current || deleteBusy())
     return
   deleteBusy.set(true)
   deleteError.set('')
   try {
-    await dashboardApi(`/api/dashboard/commerce/shipping-methods/${current.id}`, {
+    await dashboardApi(`/api/dashboard/commerce/shipping-methods/${encodeURIComponent(String(current.id))}`, {
       method: 'DELETE',
     })
     records.set(records().filter(record => record.id !== current.id))
@@ -198,7 +202,7 @@ onMount(() => {
   </div>
   </PageHeader>
 
-  <div :if="loadError()" class="flex gap-4 items-center justify-between p-4 text-red-700 text-sm dark:text-red-300 bg-red-50 dark:bg-red-950/30 border border-red-200 rounded-lg dark:border-red-900"><span>{{ loadError() }}</span><Button variant="secondary" size="sm" @click="loadMethods()">Retry</Button></div>
+  <ErrorBanner :message="loadError()" @retry="loadMethods()" />
 
   <MetricCards label="Shipping method metrics" columns="grid-cols-1 sm:grid-cols-3" :items="metricCards()" />
 
@@ -207,9 +211,9 @@ onMount(() => {
       <div><h2 class="font-semibold text-gray-900 dark:text-white">Configured methods</h2><p class="mt-0.5 text-gray-500 text-xs dark:text-neutral-400">{{ filteredRecords().length }} matching records</p></div>
       <SearchFilter placeholder="Search shipping methods" class="w-full sm:w-80" @search="handleSearch" />
     </div>
-    <ShippingMethodsTable :methods="filteredRecords()" :loading="loading()" :page-reset-key="search()" @edit="openEdit" @delete="requestDelete" />
+    <ShippingMethodsTable :methods="filteredRecords()" :default-currency="defaultCurrency()" :loading="loading()" :page-reset-key="search()" @edit="openEdit" @delete="requestDelete" />
   </section>
 </div>
 
-<ShippingMethodDialog :open="editorOpen()" :mode="editorMode()" :record="editing()" :busy="saving()" :error="editorError()" @submit="saveMethod" @invalid="setEditorError" @close="closeEditor()" />
+<ShippingMethodDialog :open="editorOpen()" :mode="editorMode()" :record="editing()" :default-currency="defaultCurrency()" :busy="saving()" :error="editorError()" @submit="saveMethod" @invalid="setEditorError" @close="closeEditor()" />
 <ShippingMethodDeleteDialog :open="Boolean(deleting())" :record="deleting()" :busy="deleteBusy()" :error="deleteError()" @confirm="confirmDelete()" @close="closeDelete()" />
