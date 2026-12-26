@@ -71,57 +71,57 @@ If boot reports a failed package or barrel, its names are unavailable until it l
 | `auto-imports/functions.ts` | `PLAN_MAX_DAYS_AHEAD`, `PLAN_NOTES_MAX`, `PLAN_PLACE_MAX`, `PLAN_REMINDER_HOUR`, `PLAN_TITLE_MAX`, `PROFILE_LIMITS` |
 | `auto-imports/functions.ts` | `PROFILE_POINTS`, `RANKED_STATUSES`, `RECORD_CATEGORIES`, `RECORD_DIRECTIONS`, `RECORD_STATUSES`, `RECORD_STYLES` |
 | `auto-imports/functions.ts` | `REFERENCE_WEIGHT_KG`, `REPORT_REASONS`, `REPORT_REASON_LABELS`, `REVIEW_CONTENT_MAX`, `REVIEW_CONTENT_MIN` |
-| `auto-imports/functions.ts` | `REVIEW_DIFFICULTY_OPTIONS`, `REVIEW_PHOTO_LIMIT`, `ROUTE_SNAP_METERS`, `SEARCH_QUICK_LINKS`, `SEARCH_SECTIONS` |
-| `auto-imports/functions.ts` | `SHARED_ORIGIN_DECIMALS`, `STANDARD_YARD_MILES`, `STANDARD_YARD_MINUTES`, `STATS_PERIODS`, `STATS_PERIOD_LABELS` |
-| `auto-imports/functions.ts` | `STATUS_LABELS`, `STOCK_TRAIL_PHOTOS`, `STYLE_LABELS`, `TERRITORY_FILTERS`, `TERRITORY_FILTER_LABELS`, `TERRITORY_LIMIT` |
-| `auto-imports/functions.ts` | `TERRITORY_RADIUS_KM`, `TRAIL_CONDITIONS`, `TRAIL_CONDITION_IDS`, `TRAIL_ROUTE_BOX`, `WEEK_CHART`, `WILDLOOP_ORIGIN` |
-| `auto-imports/functions.ts` | `XP_REWARDS`, `YEAR_CHART`, `achievementMetricValues`, `achievementsPath`, `activeDanger`, `activeTabFor`, `activitiesPath` |
-| `auto-imports/functions.ts` | `activityBreakdown`, `activityKind`, `activityRoutePoints`, `activityShareOptions`, `activitySharePreview`, `activityShareSvg` |
-| `auto-imports/functions.ts` | `activityTypeOf`, `addDays`, `addProject`, `afterSignIn`, `allTrailsPath`, `allTrailsText`, `appShortcut` |
-| `auto-imports/functions.ts` | `appShortcutDeepLink`, `appShortcutRoute`, `applicationSearchPages`, `applyMarkdown`, `applyMention` |
-| `auto-imports/functions.ts` | `applyMigrationOperations`, `areaKm2`, `askBuddy`, `assignLocation`, `athleteActivityText`, `athleteDistanceText` |
-| `auto-imports/functions.ts` | `athleteElevationText`, `athleteFollowerText`, `athleteMatchLine`, `athletePath`, `athleteProfileFrom`, `athleteRowsFrom` |
-| `auto-imports/functions.ts` | `athleteSearchPath`, `athleteStatsLine`, `athleteTerritoryText`, `authGuard`, `authMessage`, `avatarInitial`, `avatarTint` |
-| `auto-imports/functions.ts` | `avatarUrl`, `backyardProgress`, `backyardRunnersFrom`, `backyardScheduleFrom`, `badgeClassToggles`, `badgeClasses` |
-| `auto-imports/functions.ts` | `badgeDotClassToggles`, `badgeDotClasses`, `badgeIsEarned`, `badgeProgressText`, `badgeRowsFrom`, `badgeShowsDot` |
-| `auto-imports/functions.ts` | `barGeometry`, `battleRowsFrom`, `battlesPath`, `beatsMoreRestrictiveStyles`, `bestMonthText`, `blockIconFor`, `blockLabelFor` |
-| `auto-imports/functions.ts` | `blockRequest`, `blockedUserIdsFor`, `boundedNumber`, `boundedString`, `boundingBoxesOverlap`, `buildManualActivity` |
-| `auto-imports/functions.ts` | `buildRecordBoards`, `buildStarterTemplate`, `buttonIconOnlySizeClasses`, `buttonSizeClasses`, `buttonStateToggles` |
-| `auto-imports/functions.ts` | `buttonVariantClasses`, `buttonVariantToggles`, `calculatePerimeter`, `calculatePolygonArea`, `canDeleteClub` |
-| `auto-imports/functions.ts` | `canInviteToClub`, `canReportLap`, `canRespondToChallenge`, `canViewActivity`, `challengeEmptyText`, `challengeRespondRequest` |
-| `auto-imports/functions.ts` | `challengeRowsFrom`, `challengeStakeText`, `challengeStatusText`, `challengeVersusLine`, `challengeWaitingText` |
-| `auto-imports/functions.ts` | `challengesPath`, `characterCount`, `checkAgainstHistory`, `chooseNativeChoice`, `classifyBattleOutcome`, `clearAllToasts` |
-| `auto-imports/functions.ts` | `clearBuddyChat`, `clearDashboardClientCaches`, `clearNativeSession`, `cloneBuilderDocument`, `closeTerminalSession` |
-| `auto-imports/functions.ts` | `clubActionLabel`, `clubApiPath`, `clubDeleteRequest`, `clubDetailFrom`, `clubDoorLabel`, `clubInvitesPath`, `clubJoinRequest` |
-| `auto-imports/functions.ts` | `clubMemberText`, `clubPath`, `clubPlaceLine`, `clubRedeemPath`, `clubRoleOf`, `clubRowsFrom`, `clubWeekLine` |
-| `auto-imports/functions.ts` | `clubWeeklyActivitiesText`, `clubWeeklyDistanceText`, `clubsPath`, `compareTableValues`, `compileClientStxPreview` |
-| `auto-imports/functions.ts` | `completedLabel`, `computeAchievementProgress`, `computeConquestRecord`, `computeCounterFixes`, `computeSplitsFromSamples` |
-| `auto-imports/functions.ts` | `computeTerritoryDecay`, `computeTerritoryRankAssignments`, `computeTerritoryStatsFixes`, `computeTrainingStats` |
-| `auto-imports/functions.ts` | `conditionOption`, `conditionReports`, `conquestEmptyText`, `coordinatesToGeoJson`, `copyToClipboard`, `corralCountdownText` |
-| `auto-imports/functions.ts` | `countByStatus`, `countryLabel`, `courseGeometry`, `courseLineFrom`, `craftShortcutItems`, `createBuilderHistory` |
-| `auto-imports/functions.ts` | `createClientBlock`, `createCommerceResource`, `createDashboardResource`, `createDashboardShortcutHandler` |
-| `auto-imports/functions.ts` | `createDashboardSidebarOrder`, `createDefaultClientBlockProps`, `createHealthWorkout`, `createHoneypot`, `createModelRecord` |
-| `auto-imports/functions.ts` | `createNativeApi`, `createRecoveryDestination`, `createRecoveryPolicy`, `createResource`, `cumulativeMiles`, `currentYard` |
-| `auto-imports/functions.ts` | `currentYardText`, `dashboardApi`, `dashboardDownload`, `dashboardLoaderTimer`, `dashboardReloadingClass`, `dashboardStream` |
-| `auto-imports/functions.ts` | `daysUntil`, `decideRelease`, `decodePolyline`, `decodeRouteParts`, `del`, `deleteBlogPost`, `deleteInboxEmail` |
-| `auto-imports/functions.ts` | `deleteModelRecord`, `deleteModelRecords`, `describeAuthError`, `detectAnomalies`, `diffTerritories`, `difficultyIsEstimated` |
-| `auto-imports/functions.ts` | `difficultyLabel`, `difficultyTallyText`, `difficultyTitle`, `dismissToast`, `displayTrailTime`, `distanceMetres` |
-| `auto-imports/functions.ts` | `distanceToRingMeters`, `downloadActivityShareImage`, `downloadDashboardInboxAttachment`, `downloadGpxFile`, `durationLabel` |
-| `auto-imports/functions.ts` | `durationSeconds`, `durationString`, `effortActions`, `effortClockText`, `effortCoursePath`, `effortEvidence`, `effortFrom` |
-| `auto-imports/functions.ts` | `effortPath`, `effortRankText`, `effortReviewPath`, `elapsedSeconds`, `elevationProfile`, `emptyAnchor`, `emptyElevation` |
-| `auto-imports/functions.ts` | `encodePolyline`, `encodeRouteParts`, `ensureCraftNativeSidebarMarker`, `entryLabel`, `errorGroupParams` |
-| `auto-imports/functions.ts` | `escapeDashboardCsvCell`, `escapeXml`, `estimateCalories`, `evaluateTrackIntegrity`, `eventDetailFrom`, `eventIsLive` |
-| `auto-imports/functions.ts` | `eventJoinPath`, `eventLapPath`, `eventLivePath`, `eventPath`, `eventRowsFrom`, `eventSections`, `eventStandingLine` |
-| `auto-imports/functions.ts` | `eventStatusPath`, `eventTypeLabel`, `eventWhenLabel`, `eventsPath`, `evidenceIsSufficient`, `exploreMarkers` |
-| `auto-imports/functions.ts` | `exploreMovedFar`, `exploreNearLinks`, `exploreRadius`, `exploreRegionFor`, `exportNativeGpx`, `extractMentionQuery` |
-| `auto-imports/functions.ts` | `featureFromTag`, `feedBadge`, `feedLine`, `feedVerb`, `fetchAuditOperations`, `fetchBillingOverview`, `fetchBlogPost` |
-| `auto-imports/functions.ts` | `fetchBlogPosts`, `fetchBuddyChat`, `fetchCampaignAnalytics`, `fetchCapturedMail`, `fetchCapturedMailMessage` |
-| `auto-imports/functions.ts` | `fetchChangeOperations`, `fetchDashboardData`, `fetchDashboardHome`, `fetchDashboardInbox`, `fetchDashboardInboxBody` |
-| `auto-imports/functions.ts` | `fetchDashboardQueries`, `fetchDashboardQuery`, `fetchDashboardStats`, `fetchDeployScript`, `fetchDeployment` |
-| `auto-imports/functions.ts` | `fetchDeploymentTerminal`, `fetchDeployments`, `fetchErrorGroupPage`, `fetchEventAnalytics`, `fetchGlobalSearch` |
-| `auto-imports/functions.ts` | `fetchInboxActivity`, `fetchIncidentOperations`, `fetchJob`, `fetchJobDefinitions`, `fetchJobStats`, `fetchJobs` |
-| `auto-imports/functions.ts` | `fetchMailPreference`, `fetchMarkdownPreview`, `fetchMigrationOperations`, `fetchModelCapabilities`, `fetchModelCreateForm` |
-| `auto-imports/functions.ts` | `fetchModelOptions`, `fetchModelRecord`, `fetchModelRelated`, `fetchNotificationDeliveries` |
+| `auto-imports/functions.ts` | `REVIEW_DIFFICULTY_OPTIONS`, `REVIEW_PHOTO_LIMIT`, `ROUTE_SNAP_METERS`, `SEARCH_QUICK_LINKS`, `SEARCH_SCOPE_TABS` |
+| `auto-imports/functions.ts` | `SEARCH_SECTIONS`, `SHARED_ORIGIN_DECIMALS`, `STANDARD_YARD_MILES`, `STANDARD_YARD_MINUTES`, `STATS_PERIODS` |
+| `auto-imports/functions.ts` | `STATS_PERIOD_LABELS`, `STATUS_LABELS`, `STOCK_TRAIL_PHOTOS`, `STYLE_LABELS`, `TERRITORY_FILTERS`, `TERRITORY_FILTER_LABELS` |
+| `auto-imports/functions.ts` | `TERRITORY_LIMIT`, `TERRITORY_RADIUS_KM`, `TRAIL_CONDITIONS`, `TRAIL_CONDITION_IDS`, `TRAIL_ROUTE_BOX`, `WEEK_CHART` |
+| `auto-imports/functions.ts` | `WILDLOOP_ORIGIN`, `XP_REWARDS`, `YEAR_CHART`, `achievementMetricValues`, `achievementsPath`, `activeDanger`, `activeTabFor` |
+| `auto-imports/functions.ts` | `activitiesPath`, `activityBreakdown`, `activityKind`, `activityRoutePoints`, `activityShareOptions`, `activitySharePreview` |
+| `auto-imports/functions.ts` | `activityShareSvg`, `activityTypeOf`, `addDays`, `addProject`, `addRecentSearch`, `afterSignIn`, `allTrailsPath` |
+| `auto-imports/functions.ts` | `allTrailsText`, `appShortcut`, `appShortcutDeepLink`, `appShortcutRoute`, `applicationSearchPages`, `applyMarkdown` |
+| `auto-imports/functions.ts` | `applyMention`, `applyMigrationOperations`, `areaKm2`, `askBuddy`, `assignLocation`, `athleteActivityText` |
+| `auto-imports/functions.ts` | `athleteDistanceText`, `athleteElevationText`, `athleteFollowerText`, `athleteMatchLine`, `athletePath`, `athleteProfileFrom` |
+| `auto-imports/functions.ts` | `athleteRowsFrom`, `athleteSearchPath`, `athleteStatsLine`, `athleteTerritoryText`, `authGuard`, `authMessage` |
+| `auto-imports/functions.ts` | `avatarInitial`, `avatarTint`, `avatarUrl`, `backyardProgress`, `backyardRunnersFrom`, `backyardScheduleFrom` |
+| `auto-imports/functions.ts` | `badgeClassToggles`, `badgeClasses`, `badgeDotClassToggles`, `badgeDotClasses`, `badgeIsEarned`, `badgeProgressText` |
+| `auto-imports/functions.ts` | `badgeRowsFrom`, `badgeShowsDot`, `barGeometry`, `battleRowsFrom`, `battlesPath`, `beatsMoreRestrictiveStyles` |
+| `auto-imports/functions.ts` | `bestMonthText`, `blockIconFor`, `blockLabelFor`, `blockRequest`, `blockedUserIdsFor`, `boundedNumber`, `boundedString` |
+| `auto-imports/functions.ts` | `boundingBoxesOverlap`, `buildManualActivity`, `buildRecordBoards`, `buildStarterTemplate`, `buttonIconOnlySizeClasses` |
+| `auto-imports/functions.ts` | `buttonSizeClasses`, `buttonStateToggles`, `buttonVariantClasses`, `buttonVariantToggles`, `calculatePerimeter` |
+| `auto-imports/functions.ts` | `calculatePolygonArea`, `canDeleteClub`, `canInviteToClub`, `canReportLap`, `canRespondToChallenge`, `canViewActivity` |
+| `auto-imports/functions.ts` | `challengeEmptyText`, `challengeRespondRequest`, `challengeRowsFrom`, `challengeStakeText`, `challengeStatusText` |
+| `auto-imports/functions.ts` | `challengeVersusLine`, `challengeWaitingText`, `challengesPath`, `characterCount`, `checkAgainstHistory`, `chooseNativeChoice` |
+| `auto-imports/functions.ts` | `classifyBattleOutcome`, `clearAllToasts`, `clearBuddyChat`, `clearDashboardClientCaches`, `clearNativeSession` |
+| `auto-imports/functions.ts` | `cloneBuilderDocument`, `closeTerminalSession`, `clubActionLabel`, `clubApiPath`, `clubDeleteRequest`, `clubDetailFrom` |
+| `auto-imports/functions.ts` | `clubDoorLabel`, `clubInvitesPath`, `clubJoinRequest`, `clubMemberText`, `clubPath`, `clubPlaceLine`, `clubRedeemPath` |
+| `auto-imports/functions.ts` | `clubRoleOf`, `clubRowsFrom`, `clubWeekLine`, `clubWeeklyActivitiesText`, `clubWeeklyDistanceText`, `clubsPath` |
+| `auto-imports/functions.ts` | `compareTableValues`, `compileClientStxPreview`, `completedLabel`, `computeAchievementProgress`, `computeConquestRecord` |
+| `auto-imports/functions.ts` | `computeCounterFixes`, `computeSplitsFromSamples`, `computeTerritoryDecay`, `computeTerritoryRankAssignments` |
+| `auto-imports/functions.ts` | `computeTerritoryStatsFixes`, `computeTrainingStats`, `conditionOption`, `conditionReports`, `conquestEmptyText` |
+| `auto-imports/functions.ts` | `coordinatesToGeoJson`, `copyToClipboard`, `corralCountdownText`, `countByStatus`, `countryLabel`, `courseGeometry` |
+| `auto-imports/functions.ts` | `courseLineFrom`, `craftShortcutItems`, `createBuilderHistory`, `createClientBlock`, `createCommerceResource` |
+| `auto-imports/functions.ts` | `createDashboardResource`, `createDashboardShortcutHandler`, `createDashboardSidebarOrder`, `createDefaultClientBlockProps` |
+| `auto-imports/functions.ts` | `createHealthWorkout`, `createHoneypot`, `createModelRecord`, `createNativeApi`, `createRecoveryDestination` |
+| `auto-imports/functions.ts` | `createRecoveryPolicy`, `createResource`, `cumulativeMiles`, `currentYard`, `currentYardText`, `dashboardApi` |
+| `auto-imports/functions.ts` | `dashboardDownload`, `dashboardLoaderTimer`, `dashboardReloadingClass`, `dashboardStream`, `daysUntil`, `decideRelease` |
+| `auto-imports/functions.ts` | `decodePolyline`, `decodeRouteParts`, `del`, `deleteBlogPost`, `deleteInboxEmail`, `deleteModelRecord`, `deleteModelRecords` |
+| `auto-imports/functions.ts` | `describeAuthError`, `detectAnomalies`, `diffTerritories`, `difficultyIsEstimated`, `difficultyLabel`, `difficultyTallyText` |
+| `auto-imports/functions.ts` | `difficultyTitle`, `dismissToast`, `displayTrailTime`, `distanceMetres`, `distanceToRingMeters`, `downloadActivityShareImage` |
+| `auto-imports/functions.ts` | `downloadDashboardInboxAttachment`, `downloadGpxFile`, `durationLabel`, `durationSeconds`, `durationString`, `effortActions` |
+| `auto-imports/functions.ts` | `effortClockText`, `effortCoursePath`, `effortEvidence`, `effortFrom`, `effortPath`, `effortRankText`, `effortReviewPath` |
+| `auto-imports/functions.ts` | `elapsedSeconds`, `elevationProfile`, `emptyAnchor`, `emptyElevation`, `encodePolyline`, `encodeRouteParts` |
+| `auto-imports/functions.ts` | `ensureCraftNativeSidebarMarker`, `entryLabel`, `errorGroupParams`, `escapeDashboardCsvCell`, `escapeXml`, `estimateCalories` |
+| `auto-imports/functions.ts` | `evaluateTrackIntegrity`, `eventDetailFrom`, `eventIsLive`, `eventJoinPath`, `eventLapPath`, `eventLivePath`, `eventPath` |
+| `auto-imports/functions.ts` | `eventRowsFrom`, `eventSections`, `eventStandingLine`, `eventStatusPath`, `eventTypeLabel`, `eventWhenLabel`, `eventsPath` |
+| `auto-imports/functions.ts` | `evidenceIsSufficient`, `exploreMarkers`, `exploreMovedFar`, `exploreNearLinks`, `exploreRadius`, `exploreRegionFor` |
+| `auto-imports/functions.ts` | `exportNativeGpx`, `extractMentionQuery`, `featureFromTag`, `feedBadge`, `feedLine`, `feedVerb`, `fetchAuditOperations` |
+| `auto-imports/functions.ts` | `fetchBillingOverview`, `fetchBlogPost`, `fetchBlogPosts`, `fetchBuddyChat`, `fetchCampaignAnalytics`, `fetchCapturedMail` |
+| `auto-imports/functions.ts` | `fetchCapturedMailMessage`, `fetchChangeOperations`, `fetchDashboardData`, `fetchDashboardHome`, `fetchDashboardInbox` |
+| `auto-imports/functions.ts` | `fetchDashboardInboxBody`, `fetchDashboardQueries`, `fetchDashboardQuery`, `fetchDashboardStats`, `fetchDeployScript` |
+| `auto-imports/functions.ts` | `fetchDeployment`, `fetchDeploymentTerminal`, `fetchDeployments`, `fetchErrorGroupPage`, `fetchEventAnalytics` |
+| `auto-imports/functions.ts` | `fetchGlobalSearch`, `fetchInboxActivity`, `fetchIncidentOperations`, `fetchJob`, `fetchJobDefinitions`, `fetchJobStats` |
+| `auto-imports/functions.ts` | `fetchJobs`, `fetchMailPreference`, `fetchMarkdownPreview`, `fetchMigrationOperations`, `fetchModelCapabilities` |
+| `auto-imports/functions.ts` | `fetchModelCreateForm`, `fetchModelOptions`, `fetchModelRecord`, `fetchModelRelated`, `fetchNotificationDeliveries` |
 | `auto-imports/functions.ts` | `fetchNotificationDeliveryHistory`, `fetchNotificationDeliveryOverview`, `fetchProjects`, `fetchQueueStats` |
 | `auto-imports/functions.ts` | `fetchQueueWorkers`, `fetchRealtimeDashboard`, `fetchRecoveryOperations`, `fetchRemoteRegistry`, `fetchSalesAnalytics` |
 | `auto-imports/functions.ts` | `fetchSchedulerOperations`, `fetchSearchEngineInventory`, `fetchWebAnalytics`, `filterBattlesByArea`, `filterBattlesByPeriod` |
@@ -173,18 +173,18 @@ If boot reports a failed package or barrel, its names are unavailable until it l
 | `auto-imports/functions.ts` | `qrSvg`, `qrSvgMarkup`, `rankBucket`, `ratingSummary`, `readEveryPage`, `readNativeAccount`, `readPageParams`, `readTags` |
 | `auto-imports/functions.ts` | `recentActivityLine`, `recentActivityStats`, `recentLapsFrom`, `reconcileMigrationLedger`, `recordAnalyticsEvent` |
 | `auto-imports/functions.ts` | `recordBucketKey`, `recordPace`, `recordingFigures`, `recordingPayload`, `recordingSamples`, `recordingStoppedAt` |
-| `auto-imports/functions.ts` | `recordsPath`, `redoBuilderHistory`, `regionDistanceLabel`, `registerRemoteTerminal`, `renderActivitySharePng` |
-| `auto-imports/functions.ts` | `reorderBuilderBlocks`, `reportRequest`, `requestRemoteCommand`, `requestedAuthReturn`, `requireNativeAccount` |
-| `auto-imports/functions.ts` | `resizeTerminalSession`, `resolveApiBaseUrl`, `resolveAuthI18n`, `resolveOutcome`, `resumeToast`, `retryFailedJobs` |
-| `auto-imports/functions.ts` | `retryJob`, `retryNotificationDelivery`, `retryQueueFailures`, `returnToServerFromBundledCopy`, `reviewFormError` |
-| `auto-imports/functions.ts` | `ringSelfIntersects`, `routeIntersectsPolygon`, `routeIsRankable`, `routePartsFromSegments`, `routePreviewForViewPath` |
-| `auto-imports/functions.ts` | `routeShapeFor`, `routeToGeoJson`, `routeTypeIcon`, `routeTypeLabel`, `runDeploymentRollback`, `runModelAction` |
-| `auto-imports/functions.ts` | `runModelActionOnEach`, `runRecoveryPolicy`, `runRecoveryRetention`, `runSchedulerTask`, `safeAuthRedirect`, `safeAuthReturn` |
-| `auto-imports/functions.ts` | `safeHttpUrl`, `saveBlogPost`, `saveMailPreference`, `saveModelRecordWithRelated`, `saveModelRelated`, `scrollElementIntoView` |
-| `auto-imports/functions.ts` | `searchPaths`, `searchSections`, `segmentDraft`, `sendInboxEmail`, `sendTerminalInput`, `serverPath`, `serverURLFor` |
-| `auto-imports/functions.ts` | `setInboxEmailReadState`, `settledFollowerCount`, `shapeChallenge`, `shareActivityImage`, `shareText`, `shareableCoordinate` |
-| `auto-imports/functions.ts` | `simplifyTrack`, `skeletonRange`, `skeletonSize`, `slugify`, `socialSignInHref`, `sortBadges`, `sortPlans` |
-| `auto-imports/functions.ts` | `splitPolygonByRoute`, `standingLine`, `standingStatusText`, `standingYardsText`, `standings`, `standingsFrom` |
+| `auto-imports/functions.ts` | `recordsPath`, `redoBuilderHistory`, `regionDistanceLabel`, `registerRemoteTerminal`, `removeRecentSearch` |
+| `auto-imports/functions.ts` | `renderActivitySharePng`, `reorderBuilderBlocks`, `reportRequest`, `requestRemoteCommand`, `requestedAuthReturn` |
+| `auto-imports/functions.ts` | `requireNativeAccount`, `resizeTerminalSession`, `resolveApiBaseUrl`, `resolveAuthI18n`, `resolveOutcome`, `resumeToast` |
+| `auto-imports/functions.ts` | `retryFailedJobs`, `retryJob`, `retryNotificationDelivery`, `retryQueueFailures`, `returnToServerFromBundledCopy` |
+| `auto-imports/functions.ts` | `reviewFormError`, `ringSelfIntersects`, `routeIntersectsPolygon`, `routeIsRankable`, `routePartsFromSegments` |
+| `auto-imports/functions.ts` | `routePreviewForViewPath`, `routeShapeFor`, `routeToGeoJson`, `routeTypeIcon`, `routeTypeLabel`, `runDeploymentRollback` |
+| `auto-imports/functions.ts` | `runModelAction`, `runModelActionOnEach`, `runRecoveryPolicy`, `runRecoveryRetention`, `runSchedulerTask`, `safeAuthRedirect` |
+| `auto-imports/functions.ts` | `safeAuthReturn`, `safeHttpUrl`, `saveBlogPost`, `saveMailPreference`, `saveModelRecordWithRelated`, `saveModelRelated` |
+| `auto-imports/functions.ts` | `scrollElementIntoView`, `searchPaths`, `searchSections`, `segmentDraft`, `sendInboxEmail`, `sendTerminalInput`, `serverPath` |
+| `auto-imports/functions.ts` | `serverURLFor`, `setInboxEmailReadState`, `settledFollowerCount`, `shapeChallenge`, `shareActivityImage`, `shareText` |
+| `auto-imports/functions.ts` | `shareableCoordinate`, `simplifyTrack`, `skeletonRange`, `skeletonSize`, `slugify`, `socialSignInHref`, `sortBadges` |
+| `auto-imports/functions.ts` | `sortPlans`, `splitPolygonByRoute`, `standingLine`, `standingStatusText`, `standingYardsText`, `standings`, `standingsFrom` |
 | `auto-imports/functions.ts` | `startNativeApp`, `step`, `stepElevation`, `stepFloorMetres`, `stillInText`, `storeNativeSession`, `storeRefusal` |
 | `auto-imports/functions.ts` | `summarizeDeployments`, `taxTypeLabel`, `territoriesMapPath`, `territoryActionLabel`, `territoryAppearance`, `territoryBadge` |
 | `auto-imports/functions.ts` | `territoryColor`, `territoryEmptyBody`, `territoryEmptyTitle`, `territoryFreshnessMs`, `territoryFrom`, `territoryGeometry` |
@@ -196,8 +196,8 @@ If boot reports a failed package or barrel, its names are unavailable until it l
 | `auto-imports/functions.ts` | `trailPlaceLine`, `trailProfilePath`, `trailProfileRange`, `trailRoutePoints`, `trailRouteStyle`, `trailRowsFrom` |
 | `auto-imports/functions.ts` | `trailSegmentMiles`, `trailStatsLine`, `trailSurfaceTypes`, `trailheadPosition`, `trailsPath`, `trainingActivitiesFrom` |
 | `auto-imports/functions.ts` | `triggerCsvBlobDownload`, `triggerJsonBlobDownload`, `triggerTextBlobDownload`, `underAttack`, `undoBuilderHistory` |
-| `auto-imports/functions.ts` | `updateDeployScript`, `updateIncident`, `updateModelRecord`, `updateSchedulerTask`, `uploadModelFile`, `useAnalytics` |
-| `auto-imports/functions.ts` | `useApi`, `useAppControls`, `useAuth`, `useBillable`, `useCategories`, `useCoupons`, `useCouriers`, `useCraft` |
+| `auto-imports/functions.ts` | `unifiedSearchPath`, `updateDeployScript`, `updateIncident`, `updateModelRecord`, `updateSchedulerTask`, `uploadModelFile` |
+| `auto-imports/functions.ts` | `useAnalytics`, `useApi`, `useAppControls`, `useAuth`, `useBillable`, `useCategories`, `useCoupons`, `useCouriers`, `useCraft` |
 | `auto-imports/functions.ts` | `useCraftSidebarSelection`, `useCustomers`, `useDashboard`, `useDeliveryRoutes`, `useDigitalDeliveries`, `useDirectUpload` |
 | `auto-imports/functions.ts` | `useErrors`, `useGiftCards`, `useInbox`, `useJobs`, `useLicenseKeys`, `useManufacturers`, `useOrders`, `usePayments` |
 | `auto-imports/functions.ts` | `useProducts`, `useQueue`, `useRealtimeStats`, `useRecordsDashboard`, `useReleases`, `useReviews`, `useServerList` |
