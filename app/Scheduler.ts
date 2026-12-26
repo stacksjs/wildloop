@@ -228,6 +228,17 @@ export default function () {
     .withoutOverlapping(60)
     .onOneServer()
     .withName('wildloop-trail-streets')
+
+  /*
+   * Keep SearchHQ (zig-search) fresh after the nightly place-name and fragment
+   * fold passes. Exits cleanly when SEARCHHQ_KEY / ZIG_SEARCH_URL is unset.
+   */
+  schedule.command('./buddy search:sync --only=search_places,athletes,clubs,events')
+    .at('11:10')
+    .setTimeZone('UTC')
+    .withoutOverlapping(60)
+    .onOneServer()
+    .withName('wildloop-searchhq-sync')
 }
 
 process.on('SIGINT', () => {
