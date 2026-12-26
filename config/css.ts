@@ -105,8 +105,9 @@ const config: CrosswindOptions & ThemeRoleOverrides = {
   ...theme,
   theme: {
     fontFamily: {
-      sans: ['Inter', 'system-ui', '-apple-system', 'sans-serif'],
+      sans: ['Geist', 'system-ui', '-apple-system', 'sans-serif'],
       display: ['Outfit', 'system-ui', 'sans-serif'],
+      mono: ['Geist Mono', 'ui-monospace', 'SFMono-Regular', 'Menlo', 'monospace'],
     },
   },
 

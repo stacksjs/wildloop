@@ -89,14 +89,14 @@
       </div>
     </div>
 
-    <section class="mt-12 flex flex-col gap-5 rounded-2xl bg-emerald-950 px-6 py-7 text-white sm:flex-row sm:items-center sm:justify-between" aria-labelledby="footer-planet-title">
+    <section class="mt-12 flex flex-col gap-5 rounded-2xl border border-emerald-900/15 bg-emerald-950 px-6 py-7 text-white shadow-sm sm:flex-row sm:items-center sm:justify-between dark:border-emerald-500/20" aria-labelledby="footer-planet-title">
       <div>
-        <h2 id="footer-planet-title" class="font-display text-xl font-semibold">For the places we explore</h2>
+        <h2 id="footer-planet-title" class="font-display text-xl font-semibold tracking-tight">For the places we explore</h2>
         <p class="mt-2 max-w-lg text-sm leading-relaxed text-emerald-100/80">Stay on the trail, leave what you find, and help protect the outdoors.</p>
       </div>
       <div class="flex flex-wrap gap-3">
-        <a href="https://lnt.org/why/7-principles/" target="_blank" rel="noopener noreferrer" class="inline-flex min-h-12 items-center gap-3 rounded-xl border border-white/25 px-4 text-sm font-semibold transition hover:bg-white/10"><i class="i-lucide-leaf h-6 w-6" aria-hidden="true"></i>Leave No Trace principles<i class="i-lucide-arrow-up-right h-4 w-4" aria-hidden="true"></i></a>
-        <a href="https://www.onepercentfortheplanet.org/" target="_blank" rel="noopener noreferrer" class="inline-flex min-h-12 items-center gap-3 rounded-xl border border-white/25 px-4 text-sm font-semibold transition hover:bg-white/10"><i class="i-lucide-earth h-6 w-6" aria-hidden="true"></i>1% for the Planet<i class="i-lucide-arrow-up-right h-4 w-4" aria-hidden="true"></i></a>
+        <a href="https://lnt.org/why/7-principles/" target="_blank" rel="noopener noreferrer" class="inline-flex min-h-11 items-center gap-2.5 rounded-full border border-white/25 px-4 text-sm font-semibold transition hover:border-emerald-300/60 hover:bg-white/10 active:scale-[0.98]"><i class="i-lucide-leaf h-5 w-5 text-emerald-300" aria-hidden="true"></i>Leave No Trace<i class="i-lucide-arrow-up-right h-4 w-4 opacity-75" aria-hidden="true"></i></a>
+        <a href="https://www.onepercentfortheplanet.org/" target="_blank" rel="noopener noreferrer" class="inline-flex min-h-11 items-center gap-2.5 rounded-full border border-white/25 px-4 text-sm font-semibold transition hover:border-emerald-300/60 hover:bg-white/10 active:scale-[0.98]"><i class="i-lucide-earth h-5 w-5 text-emerald-300" aria-hidden="true"></i>1% for the Planet<i class="i-lucide-arrow-up-right h-4 w-4 opacity-75" aria-hidden="true"></i></a>
       </div>
     </section>
 

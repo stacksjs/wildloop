@@ -12,7 +12,7 @@ import { env } from '@stacksjs/env'
  */
 const SITE_URL = 'https://wildloop.org'
 
-const TITLE = 'Wildloop — Trail discovery and GPS tracking for runners and hikers'
+const TITLE = 'Wildloop - Trail discovery and GPS tracking for runners and hikers'
 const DESCRIPTION = 'Find and track trails for running and hiking, with live GPS, pace, splits, elevation, segments and a social feed. Every closed loop also claims territory.'
 const OG_IMAGE = `${SITE_URL}/images/social/og-default.jpg`
 
@@ -117,7 +117,7 @@ export default {
 
         { rel: 'preconnect', href: 'https://fonts.googleapis.com' },
         { rel: 'preconnect', href: 'https://fonts.gstatic.com', crossorigin: true },
-        { rel: 'stylesheet', href: 'https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700;800&family=Outfit:wght@700;800;900&display=swap' },
+        { rel: 'stylesheet', href: 'https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700;800&family=Geist+Mono:wght@400;500;600&family=Outfit:wght@600;700;800;900&display=swap' },
         // Native shell rules must be in the initial document head. Component
         // stylesheet links are emitted in the body and load too late for some
         // bundled WebViews.
