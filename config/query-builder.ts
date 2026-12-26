@@ -21,6 +21,19 @@ const config: QueryBuilderOptions = {
     column: 'deleted_at',
     defaultFilter: true,
   },
+  sqlite: {
+    // Custom pragmas replace bun-query-builder's defaults, so keep WAL, FKs,
+    // and busy_timeout alongside a 32 MB page cache (SQLite defaults to 2 MB),
+    // WAL-safe synchronous = NORMAL, and in-memory temp B-trees.
+    pragmas: [
+      'PRAGMA journal_mode = WAL',
+      'PRAGMA foreign_keys = ON',
+      'PRAGMA busy_timeout = 10000',
+      'PRAGMA synchronous = NORMAL',
+      'PRAGMA cache_size = -32768',
+      'PRAGMA temp_store = MEMORY',
+    ],
+  },
 }
 
 export default config

@@ -239,6 +239,23 @@ export default function () {
     .withoutOverlapping(60)
     .onOneServer()
     .withName('wildloop-searchhq-sync')
+
+  /*
+   * Refresh SQLite query planner statistics weekly so sqlite_stat1 never drifts
+   * after large ingests, fragment folds, or new index migrations.
+   */
+  new Schedule(async () => {
+    const { db } = await import('@stacksjs/orm')
+    await db.sql`ANALYZE trails`.execute()
+    await db.sql`ANALYZE trail_parts`.execute()
+    await db.sql`PRAGMA optimize`.execute()
+  })
+    .onDays([0])
+    .at('04:25')
+    .setTimeZone('UTC')
+    .withoutOverlapping(30)
+    .onOneServer()
+    .withName('wildloop-sqlite-analyze')
 }
 
 process.on('SIGINT', () => {
