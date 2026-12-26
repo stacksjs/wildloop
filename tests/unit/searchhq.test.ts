@@ -64,6 +64,15 @@ describe('resolveSearchhqConfig', () => {
     expect(cfg.baseUrl).toBe('https://search.wildloop.org')
   })
 
+  it('enables SearchHQ when SEARCHHQ_KEY is set even if legacy SEARCH_ENGINE_DRIVER=meilisearch remains', () => {
+    const cfg = resolveSearchhqConfig({
+      SEARCH_ENGINE_DRIVER: 'meilisearch',
+      SEARCHHQ_KEY: 'shq_ingest_123',
+    })
+    expect(cfg.enabled).toBe(true)
+    expect(cfg.baseUrl).toBe('https://pool.searchhq.org')
+  })
+
   it('disables when SEARCH_ENGINE_DRIVER is null', () => {
     const cfg = resolveSearchhqConfig({
       SEARCH_ENGINE_DRIVER: 'null',

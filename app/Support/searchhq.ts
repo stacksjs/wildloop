@@ -219,7 +219,11 @@ export function resolveSearchhqConfig(env: Record<string, string | undefined> = 
   const timeoutRaw = Number(env.SEARCHHQ_TIMEOUT_MS)
   const timeoutMs = Number.isFinite(timeoutRaw) && timeoutRaw >= 100 ? timeoutRaw : 800
 
-  const enabled = driver === 'zig-search' && Boolean(baseUrl) && (Boolean(readKey || writeKey) || Boolean(explicitUrl || explicitHost))
+  const hasSearchhqKeys = Boolean(env.SEARCHHQ_KEY?.trim() || env.SEARCHHQ_READ_KEY?.trim())
+  const enabled = driver !== 'null'
+    && (driver === 'zig-search' || hasSearchhqKeys)
+    && Boolean(baseUrl)
+    && (Boolean(readKey || writeKey) || Boolean(explicitUrl || explicitHost))
 
   return {
     enabled,
