@@ -186,12 +186,29 @@ export const SEARCH_SECTIONS = [
 
 export type SearchSectionKey = typeof SEARCH_SECTIONS[number]['key']
 
+export type SearchScopeKey = 'all' | SearchSectionKey
+
+export const SEARCH_SCOPE_TABS: Array<{ key: SearchScopeKey, title: string }> = [
+  { key: 'all', title: 'All' },
+  ...SEARCH_SECTIONS,
+]
+
+/**
+ * Single unified SearchHQ-backed endpoint for the web search page.
+ * Built with `encodeURIComponent` so this module remains safe for native JSC.
+ */
+export function unifiedSearchPath(query: string, scope: SearchScopeKey = 'all', limit = 6): string {
+  const q = encodeURIComponent(String(query ?? '').trim())
+  const typeParam = scope && scope !== 'all' ? `&type=${encodeURIComponent(scope)}` : ''
+  return `/api/search?q=${q}${typeParam}&limit=${Math.max(1, Math.min(Math.floor(limit), 20))}`
+}
+
 /**
  * The five answers one search is made of.
  *
- * There is no search index behind this screen: each group is a plain endpoint,
- * asked in parallel. Built with `encodeURIComponent` because the native screen
- * imports this module and JavaScriptCore has no `URLSearchParams`.
+ * Kept for the native screen and as a fallback if `/api/search` is unreachable.
+ * Built with `encodeURIComponent` because the native screen imports this module
+ * and JavaScriptCore has no `URLSearchParams`.
  */
 export function searchPaths(query: string): Record<'towns' | 'suggestions' | 'athletes' | 'clubs' | 'events', string> {
   const q = encodeURIComponent(String(query ?? '').trim())
@@ -205,12 +222,30 @@ export function searchPaths(query: string): Record<'towns' | 'suggestions' | 'at
 }
 
 /** The groups that found something, in the order the page shows them. */
-export function searchSections(groups: SearchGroups | null | undefined): Array<{ key: string, title: string, rows: SearchRow[] }> {
+export function searchSections(
+  groups: SearchGroups | null | undefined,
+  scope: SearchScopeKey = 'all',
+): Array<{ key: SearchSectionKey, title: string, rows: SearchRow[] }> {
   if (!groups)
     return []
   return SEARCH_SECTIONS
+    .filter(section => scope === 'all' || section.key === scope)
     .map(section => ({ key: section.key, title: section.title, rows: groups[section.key] ?? [] }))
     .filter(section => section.rows.length > 0)
+}
+
+/** Deduplicated, capped recent-search history helpers (pure, storage-agnostic). */
+export function addRecentSearch(existing: readonly string[], query: string, max = 6): string[] {
+  const clean = String(query ?? '').trim()
+  if (clean.length < MIN_SEARCH_LENGTH)
+    return [...existing]
+  const lower = clean.toLowerCase()
+  return [clean, ...existing.filter(item => item.trim().toLowerCase() !== lower)].slice(0, max)
+}
+
+export function removeRecentSearch(existing: readonly string[], query: string): string[] {
+  const lower = String(query ?? '').trim().toLowerCase()
+  return existing.filter(item => item.trim().toLowerCase() !== lower)
 }
 
 export function nothingFoundText(query: string): string {

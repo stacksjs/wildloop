@@ -1,15 +1,19 @@
 import { describe, expect, it } from 'bun:test'
 import { readFileSync } from 'node:fs'
 import {
+  addRecentSearch,
   allTrailsPath,
   allTrailsText,
   isSearchable,
   MIN_SEARCH_LENGTH,
   nothingFoundText,
+  removeRecentSearch,
   searchPaths,
   SEARCH_QUICK_LINKS,
+  SEARCH_SCOPE_TABS,
   SEARCH_SECTIONS,
   searchSections,
+  unifiedSearchPath,
 } from '../../resources/functions/search-results'
 
 /**
@@ -85,6 +89,21 @@ describe('searchSections', () => {
   it('has nothing to show before an answer', () => {
     expect(searchSections(null)).toEqual([])
     expect(searchSections(undefined)).toEqual([])
+  })
+
+  it('filters sections by scope and builds unified search paths', () => {
+    expect(SEARCH_SCOPE_TABS.map(tab => tab.key)).toEqual(['all', 'places', 'trails', 'athletes', 'clubs', 'events'])
+    expect(searchSections(GROUPS as any, 'trails').map(s => s.key)).toEqual(['trails'])
+    expect(unifiedSearchPath('san diego')).toBe('/api/search?q=san%20diego&limit=6')
+    expect(unifiedSearchPath('san diego', 'trails', 10)).toBe('/api/search?q=san%20diego&type=trails&limit=10')
+  })
+
+  it('deduplicates, caps and removes recent searches', () => {
+    let recents: string[] = []
+    for (const term of ['Yosemite', 'Sedona', 'Zion', 'yosemite', 'Moab', 'Tahoe', 'Banff', 'Chamonix'])
+      recents = addRecentSearch(recents, term, 6)
+    expect(recents).toEqual(['Chamonix', 'Banff', 'Tahoe', 'Moab', 'yosemite', 'Zion'])
+    expect(removeRecentSearch(recents, 'YOSEMITE')).toEqual(['Chamonix', 'Banff', 'Tahoe', 'Moab', 'Zion'])
   })
 })
 

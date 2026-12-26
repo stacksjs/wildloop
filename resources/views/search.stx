@@ -14,27 +14,41 @@
 <script client>
   import { apiFetch } from '../assets/scripts/auth'
   import {
+    addRecentSearch,
     allTrailsPath,
     allTrailsText,
     groupSearchResults,
     isSearchable,
     nothingFoundText,
-    searchPaths,
+    removeRecentSearch,
     SEARCH_QUICK_LINKS,
+    SEARCH_SCOPE_TABS,
+    searchPaths,
     searchSections,
+    unifiedSearchPath,
   } from '../functions/search-results'
+  import type { SearchScopeKey } from '../functions/search-results'
   import { avatarTint } from '../functions/avatars'
 
   useHead({ title: 'Search — Wildloop' })
 
-  // One box for everything the app can find: places and regions, trails,
-  // athletes, clubs and events. Every group is a plain API answer; there is no
-  // search index behind this screen yet.
+  // One SearchHQ-backed search box for places, trails, athletes, clubs and
+  // events. Uses the unified `/api/search` endpoint (one round trip, typo
+  // tolerance, stemming and outdoor synonyms), with automatic fallback to the
+  // individual endpoints if `/api/search` is unreachable.
   const query = state('')
+  const scope = state<SearchScopeKey>('all')
   const loading = state(false)
   const failed = state(false)
   const groups = state<any>(null)
+  const totals = state<Record<string, number> | null>(null)
+  const engine = state<string>('')
+  const tookMs = state<number | null>(null)
   const searched = state('')
+  const activeIndex = state(-1)
+  const recentSearches = useStorage<string[]>('wildloop:recent-searches', [])
+
+  const VALID_SCOPES = new Set<string>(SEARCH_SCOPE_TABS.map(tab => tab.key))
 
   // The icons stay here: they are this page's, and a native screen has no
   // iconify class to put them in. Everything else — which groups there are,
@@ -49,14 +63,41 @@
   }
 
   const hasQuery = derived(() => isSearchable(query()))
+  const allSections = derived(() => (hasQuery() ? searchSections(groups(), 'all') : []))
   const sections = derived(() => (hasQuery()
-    ? searchSections(groups()).map(section => ({ ...section, icon: ICONS[section.key] ?? '' }))
+    ? searchSections(groups(), scope()).map(section => ({ ...section, icon: ICONS[section.key] ?? '' }))
     : []))
+  const flatRows = derived(() => sections().flatMap(section => section.rows))
+  const totalMatchCount = derived(() => {
+    const t = totals()
+    if (!t)
+      return allSections().reduce((sum, section) => sum + section.rows.length, 0)
+    return Object.values(t).reduce((sum, count) => sum + (Number(count) || 0), 0)
+  })
+  const scopeTabs = derived(() => {
+    const g = groups()
+    const t = totals()
+    return SEARCH_SCOPE_TABS.map((tab) => {
+      const count = tab.key === 'all'
+        ? totalMatchCount()
+        : Number(t?.[tab.key] ?? g?.[tab.key]?.length ?? 0)
+      return { ...tab, count }
+    })
+  })
   const nothingFound = derived(() => hasQuery() && !loading() && !failed() && searched() === query().trim()
     && sections().length === 0)
   const allTrailsHref = derived(() => allTrailsPath(query()))
   const allTrailsLabel = derived(() => allTrailsText(query()))
   const nothingLabel = derived(() => nothingFoundText(query()))
+  const engineSummary = derived(() => {
+    if (!hasQuery() || loading() || !searched() || totalMatchCount() === 0)
+      return ''
+    const total = totalMatchCount()
+    const base = `${total.toLocaleString('en-US')} ${total === 1 ? 'result' : 'results'}`
+    if (engine() === 'searchhq')
+      return tookMs() !== null ? `${base} · SearchHQ · ${tookMs()} ms` : `${base} · SearchHQ`
+    return base
+  })
 
   const LINK_ICONS: Record<string, string> = {
     'Trails near me': 'i-lucide-locate-fixed',
@@ -73,35 +114,96 @@
     return avatarTint(row?.label)
   }
 
+  function isRowActive(row: any): boolean {
+    const idx = activeIndex()
+    if (idx < 0)
+      return false
+    return flatRows()[idx]?.href === row?.href
+  }
+
+  function syncUrl(text: string, nextScope: SearchScopeKey): void {
+    const params = useSearchParams()
+    if (isSearchable(text))
+      params.set('q', text.trim(), { replace: true })
+    else
+      params.delete('q', { replace: true })
+    if (nextScope !== 'all')
+      params.set('type', nextScope, { replace: true })
+    else
+      params.delete('type', { replace: true })
+  }
+
+  function rememberSearch(text: string): void {
+    recentSearches.set(addRecentSearch(recentSearches() ?? [], text))
+  }
+
+  function forgetRecent(text: string, event: any): void {
+    event?.stopPropagation?.()
+    event?.preventDefault?.()
+    recentSearches.set(removeRecentSearch(recentSearches() ?? [], text))
+  }
+
+  function clearRecents(): void {
+    recentSearches.set([])
+  }
+
   let latest = 0
 
-  async function runSearch(text: string): Promise<void> {
-    const ticket = ++latest
-    loading.set(true)
-    failed.set(false)
-    try {
-      const paths = searchPaths(text)
-      const ask = (path: string) => apiFetch(path).then(r => r.json()).catch(() => null)
-      const [towns, suggest, people, clubs, events] = await Promise.all([
-        ask(paths.towns),
-        ask(paths.suggestions),
-        ask(paths.athletes),
-        ask(paths.clubs),
-        ask(paths.events),
-      ])
-      // A slower answer to an older query must not replace a newer one.
-      if (ticket !== latest)
-        return
-      if (!towns && !suggest && !people && !clubs && !events)
-        throw new Error('search')
-      groups.set(groupSearchResults({
+  async function runFallbackSearch(text: string): Promise<any> {
+    const paths = searchPaths(text)
+    const ask = (path: string) => apiFetch(path).then(r => r.json()).catch(() => null)
+    const [towns, suggest, people, clubs, events] = await Promise.all([
+      ask(paths.towns),
+      ask(paths.suggestions),
+      ask(paths.athletes),
+      ask(paths.clubs),
+      ask(paths.events),
+    ])
+    if (!towns && !suggest && !people && !clubs && !events)
+      throw new Error('search')
+    return {
+      groups: groupSearchResults({
         towns: towns?.results,
         suggestions: suggest?.suggestions,
         athletes: people?.athletes,
         clubs: clubs?.clubs,
         events: events?.events,
-      }))
+      }),
+      totals: null,
+      engine: 'sqlite',
+      tookMs: null,
+    }
+  }
+
+  async function runSearch(text: string): Promise<void> {
+    const ticket = ++latest
+    loading.set(true)
+    failed.set(false)
+    activeIndex.set(-1)
+    try {
+      const response = await apiFetch(unifiedSearchPath(text, 'all', 6))
+      let data: any = null
+      if (response.ok)
+        data = await response.json().catch(() => null)
+
+      const resolved = data?.success && data?.groups
+        ? {
+            groups: data.groups,
+            totals: data.totals ?? null,
+            engine: String(data.engine ?? ''),
+            tookMs: typeof data.tookMs === 'number' ? data.tookMs : null,
+          }
+        : await runFallbackSearch(text)
+
+      // A slower answer to an older query must not replace a newer one.
+      if (ticket !== latest)
+        return
+      groups.set(resolved.groups)
+      totals.set(resolved.totals)
+      engine.set(resolved.engine)
+      tookMs.set(resolved.tookMs)
       searched.set(text)
+      rememberSearch(text)
     }
     catch {
       if (ticket === latest)
@@ -113,42 +215,90 @@
     }
   }
 
-  /*
-   * Wait for a pause in typing rather than asking on every key.
-   *
-   * `useTimeout` owns the handle, and its `start()` stops a pending run before
-   * scheduling the next one — which is the debounce, so nothing here holds a
-   * timer or clears one. The callback reads `query()` rather than closing over
-   * a value, because the callback is fixed when the timer is created.
-   *
-   * Not `useDebounceFn`: it is declared in `browser-auto-imports.d.ts` but is
-   * not injected into a client block, so calling it threw
-   * `useDebounceFn is not defined` at hydration and took the whole page's
-   * setup down with it. Only what stx itself injects is really there.
-   */
   const pendingSearch = useTimeout(() => {
     const trimmed = query().trim()
     if (isSearchable(trimmed))
       void runSearch(trimmed)
-  }, 250)
+  }, 200)
 
   function onInput(event: any): void {
     const text = String(event?.target?.value ?? '')
     query.set(text)
+    activeIndex.set(-1)
     const trimmed = text.trim()
+    syncUrl(trimmed, scope())
     if (!isSearchable(trimmed)) {
       pendingSearch.stop()
       latest++
       loading.set(false)
       groups.set(null)
+      totals.set(null)
+      engine.set('')
+      tookMs.set(null)
       return
     }
     pendingSearch.start()
   }
 
+  function onKeydown(event: any): void {
+    const key = event?.key
+    const rows = flatRows()
+    if (key === 'Escape') {
+      if (query())
+        clearQuery()
+      return
+    }
+    if (key === 'ArrowDown' && rows.length > 0) {
+      event?.preventDefault?.()
+      activeIndex.set((activeIndex() + 1) % rows.length)
+      return
+    }
+    if (key === 'ArrowUp' && rows.length > 0) {
+      event?.preventDefault?.()
+      activeIndex.set(activeIndex() <= 0 ? rows.length - 1 : activeIndex() - 1)
+      return
+    }
+    if (key === 'Enter') {
+      const selected = activeIndex() >= 0 ? rows[activeIndex()] : null
+      if (selected?.href) {
+        event?.preventDefault?.()
+        navigate(selected.href)
+      }
+      else if (isSearchable(query())) {
+        pendingSearch.stop()
+        void runSearch(query().trim())
+      }
+    }
+  }
+
+  function selectScope(nextScope: SearchScopeKey): void {
+    scope.set(nextScope)
+    activeIndex.set(-1)
+    syncUrl(query().trim(), nextScope)
+  }
+
+  function pickRecent(term: string): void {
+    query.set(term)
+    syncUrl(term, scope())
+    pendingSearch.stop()
+    void runSearch(term)
+  }
+
   function clearQuery(): void {
     onInput({ target: { value: '' } })
   }
+
+  onMount(() => {
+    const params = useSearchParams()
+    const initialScope = String(params.get('type') ?? 'all').toLowerCase()
+    if (VALID_SCOPES.has(initialScope))
+      scope.set(initialScope as SearchScopeKey)
+    const initialQuery = String(params.get('q') ?? '').trim()
+    if (isSearchable(initialQuery)) {
+      query.set(initialQuery)
+      void runSearch(initialQuery)
+    }
+  })
 </script>
 
 <div class="mx-auto max-w-2xl px-4 pb-10 pt-4">
@@ -167,9 +317,10 @@
         autocorrect="off"
         autocapitalize="off"
         spellcheck="false"
-        placeholder="Trails, people, clubs, events"
+        placeholder="Trails, places, athletes, clubs, events"
         x-value="query"
         @input="onInput($event)"
+        @keydown="onKeydown($event)"
         class="h-12 w-full rounded-full border border-slate-200 bg-white pl-12 pr-12 text-base text-slate-900 shadow-sm placeholder:text-slate-400 focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/30 dark:border-slate-700 dark:bg-slate-800 dark:text-white dark:shadow-none"
       />
       <button :if="query" type="button" @click="clearQuery()" aria-label="Clear search" class="absolute right-1 top-1/2 grid h-10 w-10 -translate-y-1/2 place-items-center rounded-full text-slate-400 transition hover:bg-slate-100 hover:text-slate-700 active:scale-95 dark:hover:bg-slate-700 dark:hover:text-white">
@@ -177,6 +328,48 @@
       </button>
     </label>
   </div>
+
+  {{-- Scope filter pills once a search has results. --}}
+  <div :if="hasQuery && groups()" class="mt-3 flex items-center gap-1.5 overflow-x-auto pb-1">
+    <template :for="tab in scopeTabs">
+      <button
+        type="button"
+        @click="selectScope(tab.key)"
+        x-class="scope() === tab.key ? 'bg-emerald-600 text-white border-emerald-600' : 'border-slate-200 bg-white text-slate-600 hover:border-emerald-300 hover:text-emerald-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300 dark:hover:border-emerald-700'"
+        class="inline-flex shrink-0 items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-semibold transition"
+      >
+        <span>{{ tab.title }}</span>
+        <span :if="tab.count > 0" class="rounded-full bg-black/10 px-1.5 py-0.5 text-[11px] leading-none dark:bg-white/10">{{ tab.count }}</span>
+      </button>
+    </template>
+  </div>
+
+  <p :if="engineSummary()" class="mt-2 px-1 text-xs text-slate-500 dark:text-slate-400">
+    {{ engineSummary() }}
+  </p>
+
+  {{-- Recent searches before a query. --}}
+  <section :if="!hasQuery && recentSearches().length > 0" class="mt-6">
+    <div class="mb-2 flex items-center justify-between px-1">
+      <h2 class="text-xs font-semibold uppercase tracking-[0.12em] text-slate-500 dark:text-slate-400">Recent searches</h2>
+      <button type="button" @click="clearRecents()" class="text-xs font-medium text-slate-400 transition hover:text-slate-700 dark:hover:text-slate-200">
+        Clear
+      </button>
+    </div>
+    <div class="flex flex-wrap gap-2">
+      <template :for="term in recentSearches">
+        <div class="inline-flex items-center rounded-full border border-slate-200 bg-white text-sm text-slate-700 transition hover:border-emerald-300 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200">
+          <button type="button" @click="pickRecent(term)" class="inline-flex items-center gap-1.5 py-1.5 pl-3 pr-2 font-medium">
+            <i class="i-lucide-clock h-3.5 w-3.5 text-slate-400" aria-hidden="true"></i>
+            <span>{{ term }}</span>
+          </button>
+          <button type="button" @click="forgetRecent(term, $event)" aria-label="Remove recent search" class="mr-1 grid h-6 w-6 place-items-center rounded-full text-slate-400 transition hover:bg-slate-100 hover:text-slate-700 dark:hover:bg-slate-700 dark:hover:text-white">
+            <i class="i-lucide-x h-3 w-3" aria-hidden="true"></i>
+          </button>
+        </div>
+      </template>
+    </div>
+  </section>
 
   {{-- Before a query: somewhere useful to start. --}}
   <section :if="!hasQuery" class="mt-8">
@@ -217,6 +410,9 @@
     </div>
     <p class="font-semibold text-slate-900 dark:text-white">{{ nothingLabel }}</p>
     <p class="mx-auto mt-1 max-w-xs text-sm text-slate-500 dark:text-slate-400">Try a place name, a park, or part of a trail's name.</p>
+    <button :if="scope() !== 'all'" type="button" @click="selectScope('all')" class="mt-4 inline-flex items-center rounded-full border border-slate-200 bg-white px-4 py-2 text-xs font-semibold text-emerald-700 transition hover:border-emerald-300 dark:border-slate-700 dark:bg-slate-800 dark:text-emerald-300">
+      Search all categories
+    </button>
   </div>
 
   <template :for="section in sections">
@@ -224,7 +420,7 @@
       <h2 class="mb-2 px-1 text-xs font-semibold uppercase tracking-[0.12em] text-slate-500 dark:text-slate-400">{{ section.title }}</h2>
       <div class="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm dark:border-slate-700 dark:bg-slate-800 dark:shadow-none">
         <template :for="row in section.rows">
-          <StxLink x-to="row.href" class="flex min-h-14 items-center gap-3 border-b border-slate-100 px-4 py-3 last:border-b-0 transition hover:bg-slate-50 active:bg-slate-100 dark:border-slate-700 dark:hover:bg-slate-700/40 dark:active:bg-slate-700/60">
+          <StxLink x-to="row.href" x-class="isRowActive(row) ? 'bg-emerald-50/70 dark:bg-emerald-500/10' : ''" class="flex min-h-14 items-center gap-3 border-b border-slate-100 px-4 py-3 last:border-b-0 transition hover:bg-slate-50 active:bg-slate-100 dark:border-slate-700 dark:hover:bg-slate-700/40 dark:active:bg-slate-700/60">
             <Image :if="row.photo" x-src="row.photo" x-alt="row.label" width="36" height="36" sizes="36px" loading="lazy" class="h-9 w-9 shrink-0 rounded-full object-cover" />
             <span :if="row.initial && !row.photo" x-class="'grid h-9 w-9 shrink-0 place-items-center rounded-full text-sm font-bold ' + rowTint(row)" aria-hidden="true">{{ row.initial }}</span>
             <span :if="!row.initial && !row.photo" class="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-emerald-50 text-emerald-600 dark:bg-emerald-500/10 dark:text-emerald-400" aria-hidden="true">

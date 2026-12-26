@@ -6,7 +6,7 @@ interface SearchFilterProps {
 }
 
 const { activeFilter } = withDefaults(defineProps<SearchFilterProps>(), {
-  activeFilter: 'all'
+  activeFilter: 'all',
 })
 
 const filters = [
@@ -14,56 +14,84 @@ const filters = [
   { id: 'easy', label: 'Easy' },
   { id: 'moderate', label: 'Moderate' },
   { id: 'hard', label: 'Hard' },
-  { id: 'dog-friendly', label: 'Dog Friendly' }
+  { id: 'dog-friendly', label: 'Dog Friendly' },
 ]
 </script>
 
 <script client>
 import { state } from 'stx'
 
-// Local state for current filter
 const currentFilter = state('all')
+const searchQuery = state('')
+const nearQuery = state('')
 
-// Handle filter change
-function selectFilter(filterId) {
+function selectFilter(filterId: string): void {
   currentFilter.set(filterId)
-  // Dispatch custom event for parent to handle
-  window.dispatchEvent(new CustomEvent('filter-change', { detail: { filter: filterId } }))
+}
+
+function submitSearch(event?: any): void {
+  event?.preventDefault?.()
+  const parts: string[] = []
+  const q = searchQuery().trim()
+  const near = nearQuery().trim()
+  if (q)
+    parts.push(`q=${encodeURIComponent(q)}`)
+  if (near)
+    parts.push(`near=${encodeURIComponent(near)}`)
+  const filter = currentFilter()
+  if (filter === 'easy' || filter === 'moderate' || filter === 'hard')
+    parts.push(`difficulty=${encodeURIComponent(filter)}`)
+  else if (filter === 'dog-friendly')
+    parts.push('dogsAllowed=true')
+  navigate(parts.length ? `/trails?${parts.join('&')}` : '/trails')
 }
 </script>
 
 <template>
-  <section class="relative z-20 -mt-8 mx-auto px-4 sm:px-6 lg:px-8 max-w-5xl">
-    <div class="p-6 bg-white rounded-2xl shadow-xl">
+  <section class="relative z-20 -mt-8 mx-auto max-w-5xl px-4 sm:px-6 lg:px-8">
+    <form @submit="submitSearch($event)" class="rounded-2xl bg-white p-6 shadow-xl dark:border dark:border-slate-700 dark:bg-slate-800">
       <div class="flex flex-col gap-4 md:flex-row">
         {{-- Search input --}}
         <div class="relative flex-1">
-          <Icon name="search" size="20" class="absolute left-4 top-1/2 text-gray-400 transform -translate-y-1/2" />
-          <input type="text" placeholder="Search trails, parks, or cities..." class="pl-12 pr-4 py-3 w-full bg-gray-50 border border-gray-200 rounded-xl focus:border-transparent focus:outline-none focus:ring-2 focus:ring-emerald-500" />
+          <i class="i-lucide-search pointer-events-none absolute left-4 top-1/2 h-5 w-5 -translate-y-1/2 text-slate-400" aria-hidden="true"></i>
+          <input
+            type="search"
+            placeholder="Search trails, parks, or cities..."
+            x-value="searchQuery"
+            @input="searchQuery.set(String($event?.target?.value ?? ''))"
+            class="w-full rounded-xl border border-slate-200 bg-slate-50 py-3 pl-12 pr-4 text-slate-900 focus:border-transparent focus:outline-none focus:ring-2 focus:ring-emerald-500 dark:border-slate-700 dark:bg-slate-900 dark:text-white"
+          />
         </div>
         {{-- Location --}}
         <div class="relative">
-          <Icon name="map-pin" size="20" class="absolute left-4 top-1/2 text-gray-400 transform -translate-y-1/2" />
-          <input type="text" placeholder="Near me" class="pl-12 pr-4 py-3 w-full md:w-48 bg-gray-50 border border-gray-200 rounded-xl focus:border-transparent focus:outline-none focus:ring-2 focus:ring-emerald-500" />
+          <i class="i-lucide-map-pin pointer-events-none absolute left-4 top-1/2 h-5 w-5 -translate-y-1/2 text-slate-400" aria-hidden="true"></i>
+          <input
+            type="text"
+            placeholder="Near me"
+            x-value="nearQuery"
+            @input="nearQuery.set(String($event?.target?.value ?? ''))"
+            class="w-full rounded-xl border border-slate-200 bg-slate-50 py-3 pl-12 pr-4 text-slate-900 focus:border-transparent focus:outline-none focus:ring-2 focus:ring-emerald-500 md:w-48 dark:border-slate-700 dark:bg-slate-900 dark:text-white"
+          />
         </div>
         {{-- Search button --}}
-        <button class="btn-primary px-8 py-3 shadow-lg hover:shadow-xl">
+        <button type="submit" class="btn-primary px-8 py-3 shadow-lg hover:shadow-xl">
           Search
         </button>
       </div>
 
       {{-- Quick filters - SSR the buttons, client handles active state --}}
-      <div class="flex flex-wrap gap-2 mt-4">
+      <div class="mt-4 flex flex-wrap gap-2">
         @foreach(filters as filter)
           <button
+            type="button"
             @click="selectFilter('{{ filter.id }}')"
-            x-class="currentFilter() === filter.id ? 'bg-emerald-600 text-white border-emerald-600' : 'text-gray-600 border-gray-200 hover:border-emerald-500 hover:text-emerald-600'"
-            class="px-4 py-2 font-medium text-sm border rounded-full transition"
+            x-class="currentFilter() === '{{ filter.id }}' ? 'bg-emerald-600 text-white border-emerald-600' : 'text-slate-600 border-slate-200 hover:border-emerald-500 hover:text-emerald-600 dark:border-slate-700 dark:text-slate-300'"
+            class="rounded-full border px-4 py-2 text-sm font-medium transition"
           >
             {{ filter.label }}
           </button>
         @endforeach
       </div>
-    </div>
+    </form>
   </section>
 </template>
