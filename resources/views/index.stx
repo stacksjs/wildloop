@@ -47,8 +47,30 @@
   import { activitySharePreview } from '../functions/activity-share'
   import { routeShapeFor } from '../composables/useRouteShape'
   import { isStockTrailPhoto } from '../functions/stock-photos'
+  import { useSavedTrails } from '../composables/useSavedTrails'
 
+  const wl = useStore('wl')
+  const { onToggleSave } = useSavedTrails(wl)
   const { canPrompt, installed, platform, promptInstall } = useAppInstall()
+
+  const QUICK_FILTERS = [
+    { label: 'Loops', href: '/trails?routeType=loop', icon: 'i-lucide-repeat' },
+    { label: 'Easy', href: '/trails?difficulty=easy', icon: 'i-lucide-trees' },
+    { label: 'Moderate', href: '/trails?difficulty=moderate', icon: 'i-lucide-mountain' },
+    { label: 'Hard climbs', href: '/trails?difficulty=hard', icon: 'i-lucide-trending-up' },
+    { label: 'Dog-friendly', href: '/trails?dogsAllowed=1', icon: 'i-lucide-dog' },
+    { label: 'Accessible', href: '/trails?accessible=1', icon: 'i-lucide-accessibility' },
+    { label: 'Top rated', href: '/trails?sort=rating', icon: 'i-lucide-star' },
+  ]
+
+  function trailSaved(id) {
+    return Boolean(wl && wl.isTrailSaved(id))
+  }
+
+  function trailElevationLabel(trail) {
+    const gain = Number(trail?.elevationGain ?? trail?.elevation_gain ?? trail?.elevation ?? 0)
+    return gain > 0 ? `+${Math.round(gain).toLocaleString()} ft` : ''
+  }
 
   // Last known production snapshot: render useful proof immediately, then
   // replace it with the minute-cached live catalog response.
@@ -445,9 +467,18 @@
     </div>
   </section>
 
-  {{-- Local favorites trail shelf --}}
+  {{-- Local favorites trail shelf with AllTrails-style quick filters --}}
   <section class="bg-[#f4f6f3] dark:bg-[#0b1411]">
-    <div class="mx-auto max-w-7xl px-4 py-14 sm:px-6 lg:px-8 lg:py-16">
+    <div class="mx-auto max-w-7xl px-4 py-12 sm:px-6 lg:px-8 lg:py-16">
+      <div class="wl-shelf -mx-4 mb-8 flex gap-2 overflow-x-auto px-4 pb-1 sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0 sm:pb-0" aria-label="Quick trail filters">
+        <template :for="chip in QUICK_FILTERS">
+          <StxLink x-to="chip.href" class="inline-flex min-h-10 shrink-0 items-center gap-2 rounded-full border border-slate-200/90 bg-white px-4 py-2 text-sm font-medium text-slate-700 shadow-xs transition hover:border-emerald-500 hover:bg-emerald-50/60 hover:text-emerald-800 active:scale-[0.98] dark:border-slate-800 dark:bg-[#13221d] dark:text-slate-200 dark:hover:border-emerald-500/70 dark:hover:text-emerald-300">
+            <i x-class="chip.icon + ' h-4 w-4 text-emerald-600 dark:text-emerald-400'" aria-hidden="true"></i>
+            <span>{{ chip.label }}</span>
+          </StxLink>
+        </template>
+      </div>
+
       <div class="flex flex-wrap items-baseline justify-between gap-3">
         <h2 class="font-display text-2xl font-bold tracking-[-0.03em] sm:text-3xl">{{ featuredLabel }}</h2>
         <StxLink to="/trails" class="inline-flex items-center gap-1 text-sm font-semibold text-emerald-700 underline underline-offset-4 transition hover:text-emerald-800 dark:text-emerald-400 dark:hover:text-emerald-300">
@@ -465,37 +496,51 @@
         </template>
 
         <template :for="trail in featured">
-          <StxLink x-to="'/trail/' + trail.id" class="group block w-[78%] min-w-0 shrink-0 snap-start sm:w-auto">
-            <div class="relative aspect-[4/3] overflow-hidden rounded-2xl bg-slate-200/70 ring-1 ring-slate-900/5 transition duration-300 group-hover:-translate-y-0.5 group-hover:shadow-lg dark:bg-slate-800/80 dark:ring-white/10">
-              <Image :if="trail.image" x-src="trail.image" x-alt="tilePhotoIllustrative(trail) ? 'Illustrative landscape' : trail.coverScope === 'area' ? 'Photo of ' + trail.coverPlace + ' area' : trail.name" width="640" height="480" sizes="(max-width: 768px) 80vw, 25vw" placeholder="blur" class="h-full w-full object-cover transition duration-500 group-hover:scale-[1.04]" />
-              <div :if="!trail.image" x-class="tileTopo(trail)" aria-hidden="true">
-                <svg :if="tileRoute(trail.id).points !== ''" viewBox="0 0 160 120" class="absolute inset-0 h-full w-full">
-                  <polyline x-points="tileRoute(trail.id).points" class="wl-route-casing" />
-                  <polyline x-points="tileRoute(trail.id).points" class="wl-route-line" />
-                  <circle x-cx="tileRoute(trail.id).endX" x-cy="tileRoute(trail.id).endY" r="3" x-class="tileRoute(trail.id).loop ? 'hidden' : 'wl-route-end'" />
-                  <circle x-cx="tileRoute(trail.id).startX" x-cy="tileRoute(trail.id).startY" r="3" class="wl-route-start" />
-                </svg>
-                <i :if="tileRoute(trail.id).points === ''" class="i-lucide-mountain h-10 w-10"></i>
+          <article class="group relative w-[78%] min-w-0 shrink-0 snap-start sm:w-auto">
+            <StxLink x-to="'/trail/' + trail.id" class="block">
+              <div class="relative aspect-[4/3] overflow-hidden rounded-2xl bg-slate-200/70 ring-1 ring-slate-900/5 transition duration-300 group-hover:-translate-y-0.5 group-hover:shadow-lg dark:bg-slate-800/80 dark:ring-white/10">
+                <Image :if="trail.image" x-src="trail.image" x-alt="tilePhotoIllustrative(trail) ? 'Illustrative landscape' : trail.coverScope === 'area' ? 'Photo of ' + trail.coverPlace + ' area' : trail.name" width="640" height="480" sizes="(max-width: 768px) 80vw, 25vw" placeholder="blur" class="h-full w-full object-cover transition duration-500 group-hover:scale-[1.04]" />
+                <div :if="!trail.image" x-class="tileTopo(trail)" aria-hidden="true">
+                  <svg :if="tileRoute(trail.id).points !== ''" viewBox="0 0 160 120" class="absolute inset-0 h-full w-full">
+                    <polyline x-points="tileRoute(trail.id).points" class="wl-route-casing" />
+                    <polyline x-points="tileRoute(trail.id).points" class="wl-route-line" />
+                    <circle x-cx="tileRoute(trail.id).endX" x-cy="tileRoute(trail.id).endY" r="3" x-class="tileRoute(trail.id).loop ? 'hidden' : 'wl-route-end'" />
+                    <circle x-cx="tileRoute(trail.id).startX" x-cy="tileRoute(trail.id).startY" r="3" class="wl-route-start" />
+                  </svg>
+                  <i :if="tileRoute(trail.id).points === ''" class="i-lucide-mountain h-10 w-10"></i>
+                </div>
               </div>
-            </div>
-            <h3 class="mt-3 truncate font-semibold text-slate-900 transition group-hover:text-emerald-700 dark:text-white dark:group-hover:text-emerald-300">{{ trail.name }}</h3>
-            <p class="mt-0.5 truncate text-sm text-slate-500 dark:text-slate-400">{{ trail.location || trail.managedBy || '-' }}</p>
-            <p class="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-slate-600 dark:text-slate-300">
-              <span class="inline-flex items-center gap-1 font-semibold tabular-nums">
-                <i class="i-lucide-star h-3.5 w-3.5 text-amber-500" aria-hidden="true"></i>{{ trail.rating ? trail.rating.toFixed(1) : '-' }}
-              </span>
-              <span aria-hidden="true">·</span>
-              <span class="inline-flex items-center gap-1.5 capitalize">
-                <span x-class="'h-2.5 w-2.5 rounded-[3px] difficulty-' + trail.difficulty" aria-hidden="true"></span>{{ trail.difficultyLabel }}
-              </span>
-              <span aria-hidden="true">·</span>
-              <span class="font-mono text-xs tabular-nums">{{ trail.distance.toFixed(1) + ' mi' }}</span>
-              <span :if="trail.estimatedTime" class="font-mono text-xs text-slate-500 tabular-nums dark:text-slate-400">{{ trail.estimatedTime }}</span>
-            </p>
-            <p :if="trail.coverCredit || tilePhotoIllustrative(trail) || trail.coverScope === 'area'" class="mt-1 truncate text-[11px] text-slate-400 dark:text-slate-500">
-              {{ trail.coverCredit ? 'Photo by ' + trail.coverCredit + (trail.coverLicense ? ' (' + trail.coverLicense + ')' : '') : tilePhotoIllustrative(trail) ? 'Illustrative photo' : 'Area photo' }}
-            </p>
-          </StxLink>
+              <div class="mt-3 flex items-start justify-between gap-2 pr-9">
+                <h3 class="truncate font-semibold text-slate-900 transition group-hover:text-emerald-700 dark:text-white dark:group-hover:text-emerald-300">{{ trail.name }}</h3>
+              </div>
+              <p class="mt-0.5 truncate text-sm text-slate-500 dark:text-slate-400">{{ trail.location || trail.managedBy || '-' }}</p>
+              <p class="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-slate-600 dark:text-slate-300">
+                <span class="inline-flex items-center gap-1 font-semibold tabular-nums">
+                  <i class="i-lucide-star h-3.5 w-3.5 text-amber-500" aria-hidden="true"></i>{{ trail.rating ? trail.rating.toFixed(1) : '-' }}
+                </span>
+                <span aria-hidden="true">·</span>
+                <span class="inline-flex items-center gap-1.5 capitalize">
+                  <span x-class="'h-2.5 w-2.5 rounded-[3px] difficulty-' + trail.difficulty" aria-hidden="true"></span>{{ trail.difficultyLabel }}
+                </span>
+                <span aria-hidden="true">·</span>
+                <span class="font-mono text-xs tabular-nums">{{ trail.distance.toFixed(1) + ' mi' }}</span>
+                <span :if="trailElevationLabel(trail)" class="font-mono text-xs text-slate-500 tabular-nums dark:text-slate-400">{{ trailElevationLabel(trail) }}</span>
+                <span :if="trail.estimatedTime" class="font-mono text-xs text-slate-500 tabular-nums dark:text-slate-400">{{ trail.estimatedTime }}</span>
+              </p>
+              <p :if="trail.coverCredit || tilePhotoIllustrative(trail) || trail.coverScope === 'area'" class="mt-1 truncate text-[11px] text-slate-400 dark:text-slate-500">
+                {{ trail.coverCredit ? 'Photo by ' + trail.coverCredit + (trail.coverLicense ? ' (' + trail.coverLicense + ')' : '') : tilePhotoIllustrative(trail) ? 'Illustrative photo' : 'Area photo' }}
+              </p>
+            </StxLink>
+            <button
+              type="button"
+              @click="onToggleSave(trail.id, trail.name)"
+              x-aria-label="(trailSaved(trail.id) ? 'Remove ' : 'Save ') + trail.name"
+              x-class="trailSaved(trail.id) ? 'text-rose-500 bg-rose-50 dark:bg-rose-500/15' : 'text-slate-400 hover:bg-slate-200/70 hover:text-slate-700 dark:text-slate-500 dark:hover:bg-slate-800 dark:hover:text-slate-200'"
+              class="absolute right-0 top-[calc(75%+0.45rem)] grid h-8 w-8 place-items-center rounded-full transition active:scale-95"
+            >
+              <i x-class="trailSaved(trail.id) ? 'i-lucide-heart h-4 w-4 fill-current' : 'i-lucide-heart h-4 w-4'" aria-hidden="true"></i>
+            </button>
+          </article>
         </template>
 
         <p :if="!featuredLoading() && featured().length === 0" class="text-sm text-slate-600 dark:text-slate-400">
@@ -731,8 +776,8 @@
     <div class="mx-auto grid max-w-7xl gap-12 px-4 py-20 sm:px-6 lg:grid-cols-[1.06fr_0.94fr] lg:items-center lg:gap-16 lg:px-8 lg:py-28">
       <div class="share-cards section-rise rounded-3xl border border-slate-200/80 bg-[#e6efe9] p-6 sm:p-8 dark:border-slate-800 dark:bg-[#10201a]" aria-label="Wildloop activity image examples">
         <div class="relative min-h-[24rem] sm:min-h-[30rem]">
-          <img x-src="sampleSquare" alt="Square Wildloop activity image with a route trace and activity metrics" width="1080" height="1080" class="share-square" />
-          <img x-src="sampleStory" alt="Vertical Wildloop story image with a route trace and activity metrics" width="1080" height="1920" class="share-story" />
+          <Image x-src="sampleSquare" alt="Square Wildloop activity image with a route trace and activity metrics" width="1080" height="1080" sizes="(max-width: 1024px) 75vw, 36vw" priority class="share-square" />
+          <Image x-src="sampleStory" alt="Vertical Wildloop story image with a route trace and activity metrics" width="1080" height="1920" sizes="(max-width: 1024px) 42vw, 20vw" priority class="share-story" />
         </div>
       </div>
 
