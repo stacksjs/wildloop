@@ -12,11 +12,13 @@
 
 /** Roles allowed to see the dashboard. */
 import { Auth } from '@stacksjs/auth'
-import { countOf } from '../../Support/modelCounts'
-import { avatarOf } from '../../Support/avatars'
-import User from '../../Models/User'
+import type { RoleAssignmentRow } from '../../Support/modelCounts'
 import Activity from '../../Models/Activity'
+import User from '../../Models/User'
+import { avatarOf } from '../../Support/avatars'
+import { countOf, summarizeRoleCounts } from '../../Support/modelCounts'
 import { safeQuery } from '../../Support/safeQuery'
+import { searchhqHealth } from '../../Support/searchhq'
 
 const ADMIN_ROLES = ['admin']
 
@@ -39,23 +41,20 @@ async function roleNamesFor(userId: number): Promise<string[]> {
   }
 }
 
-interface RoleAssignmentRow {
-  role: string
-  user_id: number
-}
-
 /**
- * Load every application role assignment in one query.
+ * Load every live application role assignment in one query.
  *
  * The dashboard only renders the 25 newest accounts, but its totals describe
  * the whole application. Deriving the admin count from that visible slice
- * understated the real number as soon as an older account held the role.
+ * understated the real number as soon as an older account held the role;
+ * joining `users` excludes orphaned rows without loading every user into RAM.
  */
 async function roleAssignments(): Promise<RoleAssignmentRow[]> {
   const rows = await db.sql`
     SELECT ur.user_id AS user_id, r.name AS role
     FROM user_roles ur
     INNER JOIN roles r ON r.id = ur.role_id
+    INNER JOIN users u ON u.id = ur.user_id
     WHERE r.guard_name = 'web'
   `.execute() as RoleAssignmentRow[]
 
@@ -79,58 +78,43 @@ export default new Action({
       return response.json({ success: false, error: 'This area is for administrators.' }, 403)
     }
 
-    const [users, trails, activities, assignments] = await Promise.all([
-      safeQuery(() => User.all(), []),
+    const ACCOUNT_LIMIT = 25
+    const [totalUsers, recentUsers, trails, activities, assignments, searchHealth] = await Promise.all([
+      countOf(User),
+      safeQuery(() => User.query().orderBy('id', 'desc').limit(ACCOUNT_LIMIT).get(), []),
       countOf(Trail),
       countOf(Activity),
       roleAssignments(),
+      searchhqHealth().catch(() => ({ configured: false, ok: false, detail: 'error' })),
     ])
 
-    const allAccounts = Array.isArray(users) ? users : []
-    const rolesByUser = new Map<number, string[]>()
-    for (const assignment of assignments) {
-      const userId = Number(assignment.user_id)
-      const roles = rolesByUser.get(userId) ?? []
-      const role = String(assignment.role || '')
-      if (role && !roles.includes(role))
-        roles.push(role)
-      rolesByUser.set(userId, roles)
-    }
-
-    const accounts = allAccounts
-      .slice()
-      .sort((a: any, b: any) => Number(b?.id ?? 0) - Number(a?.id ?? 0))
-      .slice(0, 25)
+    const { rolesByUser, admins, clients, paid, unassigned } = summarizeRoleCounts(totalUsers, assignments)
+    const accounts = Array.isArray(recentUsers) ? recentUsers : []
 
     const accountRoles = accounts.map((account: any) => ({
-        id: account.id,
-        name: account.name ?? null,
-        avatar: avatarOf(account),
-        email: account.email,
-        created_at: account.created_at ?? null,
-        roles: rolesByUser.get(Number(account.id)) ?? [],
-      }))
-
-    const roleCounts = allAccounts.reduce((summary, account: any) => {
-      const roles = rolesByUser.get(Number(account.id)) ?? []
-      if (roles.includes('admin')) summary.admins += 1
-      if (roles.includes('client')) summary.clients += 1
-      if (roles.includes('paid')) summary.paid += 1
-      if (roles.length === 0) summary.unassigned += 1
-      return summary
-    }, { admins: 0, clients: 0, paid: 0, unassigned: 0 })
+      id: account.id,
+      name: account.name ?? null,
+      avatar: avatarOf(account),
+      email: account.email,
+      created_at: account.created_at ?? null,
+      roles: rolesByUser.get(Number(account.id)) ?? [],
+    }))
 
     return response.json({
       success: true,
       viewer: { id: user.id, email: user.email, name: user.name ?? null, avatar: avatarOf(user), roles },
       counts: {
-        users: allAccounts.length,
+        users: totalUsers,
         trails,
         activities,
-        ...roleCounts,
+        admins,
+        clients,
+        paid,
+        unassigned,
       },
+      search: searchHealth,
       accounts: accountRoles,
-      accountLimit: 25,
+      accountLimit: ACCOUNT_LIMIT,
     })
   },
 })
