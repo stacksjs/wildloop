@@ -63,7 +63,7 @@ export default new Action({
     const back: '/login' | '/register' = issuedFrom === 'register' ? '/register' : '/login'
 
     const apple = config.auth?.social?.apple
-    if (!apple?.configured)
+    if (!apple?.clientId || !apple?.teamId || !apple?.keyId || !apple?.privateKey)
       return backTo(back, 'apple-unavailable', [spent])
 
     // Cancelling on Apple's page comes back as `error=user_cancelled_authorize`
