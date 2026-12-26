@@ -148,6 +148,7 @@ export default function (cli: CLI) {
         try {
           const res = await fetch(commonsGeosearchUrl(lat, lng, radius), {
             headers: { 'User-Agent': USER_AGENT, 'Accept': 'application/json' },
+            signal: AbortSignal.timeout(15_000),
           })
           if (!res.ok)
             throw new Error(`Commons returned ${res.status}`)

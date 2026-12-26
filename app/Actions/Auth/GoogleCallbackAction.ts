@@ -86,6 +86,7 @@ export default new Action({
       const exchanged = await fetch('https://oauth2.googleapis.com/token', {
         method: 'POST',
         headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+        signal: AbortSignal.timeout(10_000),
         body: new URLSearchParams({
           code,
           client_id: google.clientId,

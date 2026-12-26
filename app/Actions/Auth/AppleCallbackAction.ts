@@ -101,6 +101,7 @@ export default new Action({
       const exchanged = await fetch(`${APPLE_ISSUER}/auth/token`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+        signal: AbortSignal.timeout(10_000),
         body: new URLSearchParams({
           client_id: apple.clientId,
           client_secret: clientSecret,
