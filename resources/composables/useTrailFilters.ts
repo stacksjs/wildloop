@@ -206,9 +206,13 @@ export function filtersFromQuery(query: Record<string, unknown>): TrailFilters {
   if (RATING_OPTIONS.some(option => option.id === rating))
     filters.rating = rating
 
-  filters.dogsAllowed = text(query.dogs) === 'true'
-  filters.accessible = text(query.accessible) === 'true'
-  filters.nationalTrail = text(query.nationalTrail) === 'true'
+  const flag = (value: unknown) => {
+    const s = text(value).toLowerCase()
+    return s === 'true' || s === '1'
+  }
+  filters.dogsAllowed = flag(query.dogs) || flag(query.dogsAllowed)
+  filters.accessible = flag(query.accessible)
+  filters.nationalTrail = flag(query.nationalTrail)
 
   return filters
 }

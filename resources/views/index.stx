@@ -58,8 +58,8 @@
     { label: 'Easy', href: '/trails?difficulty=easy', icon: 'i-lucide-trees' },
     { label: 'Moderate', href: '/trails?difficulty=moderate', icon: 'i-lucide-mountain' },
     { label: 'Hard climbs', href: '/trails?difficulty=hard', icon: 'i-lucide-trending-up' },
-    { label: 'Dog-friendly', href: '/trails?dogsAllowed=1', icon: 'i-lucide-dog' },
-    { label: 'Accessible', href: '/trails?accessible=1', icon: 'i-lucide-accessibility' },
+    { label: 'Dog-friendly', href: '/trails?dogs=true', icon: 'i-lucide-dog' },
+    { label: 'Accessible', href: '/trails?accessible=true', icon: 'i-lucide-accessibility' },
     { label: 'Top rated', href: '/trails?sort=rating', icon: 'i-lucide-star' },
   ]
 
@@ -594,7 +594,6 @@
               width="1152"
               height="864"
               sizes="(max-width: 768px) 100vw, 58vw"
-              priority
               class="h-full w-full object-cover"
             />
           </div>
@@ -620,7 +619,6 @@
             width="960"
             height="1200"
             sizes="(max-width: 768px) 100vw, 42vw"
-            priority
             class="h-full min-h-[22rem] w-full object-cover opacity-90"
           />
           <div class="absolute inset-x-0 bottom-0 bg-gradient-to-t from-[#07110f]/92 via-[#07110f]/55 to-transparent p-6 pt-24 text-white sm:p-8">
@@ -682,7 +680,6 @@
           width="1344"
           height="756"
           sizes="(max-width: 1280px) 100vw, 1216px"
-          priority
           class="aspect-[16/9] max-h-[30rem] w-full object-cover object-center"
         />
       </div>
@@ -742,7 +739,6 @@
               width="1344"
               height="756"
               sizes="(max-width: 1024px) 100vw, 54vw"
-              priority
               class="h-full w-full object-cover"
             />
           </div>
@@ -776,8 +772,8 @@
     <div class="mx-auto grid max-w-7xl gap-12 px-4 py-20 sm:px-6 lg:grid-cols-[1.06fr_0.94fr] lg:items-center lg:gap-16 lg:px-8 lg:py-28">
       <div class="share-cards section-rise rounded-3xl border border-slate-200/80 bg-[#e6efe9] p-6 sm:p-8 dark:border-slate-800 dark:bg-[#10201a]" aria-label="Wildloop activity image examples">
         <div class="relative min-h-[24rem] sm:min-h-[30rem]">
-          <Image x-src="sampleSquare" alt="Square Wildloop activity image with a route trace and activity metrics" width="1080" height="1080" sizes="(max-width: 1024px) 75vw, 36vw" priority class="share-square" />
-          <Image x-src="sampleStory" alt="Vertical Wildloop story image with a route trace and activity metrics" width="1080" height="1920" sizes="(max-width: 1024px) 42vw, 20vw" priority class="share-story" />
+          <Image x-src="sampleSquare" alt="Square Wildloop activity image with a route trace and activity metrics" width="1080" height="1080" sizes="(max-width: 1024px) 75vw, 36vw" class="share-square" />
+          <Image x-src="sampleStory" alt="Vertical Wildloop story image with a route trace and activity metrics" width="1080" height="1920" sizes="(max-width: 1024px) 42vw, 20vw" class="share-story" />
         </div>
       </div>
 
@@ -848,7 +844,6 @@
           width="1152"
           height="864"
           sizes="(max-width: 1024px) 100vw, 45vw"
-          priority
           class="aspect-[4/3] w-full object-cover"
         />
       </div>

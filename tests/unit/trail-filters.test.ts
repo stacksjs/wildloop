@@ -72,6 +72,18 @@ describe('filters from a url', () => {
 
     expect(filters).toEqual(emptyFilters())
   })
+
+  it('accepts both true/1 and dogs/dogsAllowed aliases from shared links', () => {
+    expect(filtersFromQuery({ dogsAllowed: '1', accessible: '1', nationalTrail: '1' })).toMatchObject({
+      dogsAllowed: true,
+      accessible: true,
+      nationalTrail: true,
+    })
+    expect(filtersFromQuery({ dogs: 'true', accessible: 'true' })).toMatchObject({
+      dogsAllowed: true,
+      accessible: true,
+    })
+  })
 })
 
 describe('near-me fallback with the new filters', () => {
