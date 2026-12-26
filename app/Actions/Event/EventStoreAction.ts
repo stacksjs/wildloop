@@ -19,6 +19,7 @@ import EventEntrant from '../../Models/EventEntrant'
 import { STANDARD_YARD_MILES, STANDARD_YARD_MINUTES } from '../../../resources/functions/backyard'
 import { toEventPoint } from '../../Support/eventBoard'
 import { safeQuery } from '../../Support/safeQuery'
+import { syncEventToSearchhq } from '../../Support/searchhq'
 
 const EVENT_TYPES = ['backyard', 'race', 'group_run', 'time_trial']
 const VISIBILITIES = ['public', 'club', 'private']
@@ -126,6 +127,8 @@ export default new Action({
         status: 'registered',
         yards_completed: 0,
       }), undefined)
+
+      syncEventToSearchhq(event)
 
       return response.json({
         success: true,

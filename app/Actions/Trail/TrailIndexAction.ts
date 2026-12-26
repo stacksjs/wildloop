@@ -13,8 +13,10 @@ import { athleteTaste } from '../../Support/trailTaste'
 import { milesBetween, RANK_COLUMNS, rankTrails } from '../../Support/trailRanking'
 import { WHOLE_AT_LEAST_SQL, WHOLE_AT_MOST_SQL, WHOLE_DIFFICULTY_SQL, wholeTrails, withWholeTrail } from '../../Support/wholeTrail'
 import type { RankMode } from '../../Support/trailRanking'
+import type { SearchhqFacetValue, TrailSearchFilters } from '../../Support/searchhq'
 import { difficultyIsEstimated } from '../../../resources/functions/trail-difficulty'
 import { withEdgeCache } from '../../Support/edgeCache'
+import { searchTrailsWithSearchhq } from '../../Support/unifiedSearch'
 
 const DIFFICULTIES = new Set(['easy', 'moderate', 'hard'])
 const ROUTE_TYPES = new Set(['loop', 'out-and-back', 'point-to-point', 'network'])
@@ -80,7 +82,26 @@ export default new Action({
       // give the UI an honest "N trails match" without fetching all of them.
       const rankMode = origin ? rankModeFor(request) : null
 
-      const fetchPage = async (skipInferredCountry: boolean, radius?: number): Promise<{ rows: any[], total: number, personalized?: boolean }> => {
+      const fetchPage = async (skipInferredCountry: boolean, radius?: number): Promise<{ rows: any[], total: number, personalized?: boolean, facets?: Record<string, SearchhqFacetValue[]>, searchEngine?: 'searchhq' }> => {
+        const searchText = readSearch(request)
+        if (searchText && !(origin && rankMode === 'recommended')) {
+          const shq = await searchTrailsWithSearchhq(searchText, {
+            filters: readTrailSearchFilters(request, skipInferredCountry, radius),
+            sort: readString(request, 'sort'),
+            origin,
+            limit: page.limit,
+            offset: page.offset,
+          })
+          if (shq !== null) {
+            if (shq.ids.length === 0)
+              return { rows: [], total: shq.total, facets: shq.facets, searchEngine: 'searchhq' }
+            const full = ((await Trail.whereIn('id', shq.ids).get()) ?? []) as any[]
+            const byId = new Map(full.map(row => [Number(row.id), row]))
+            const ordered = shq.ids.map(id => byId.get(id)).filter(Boolean)
+            return { rows: ordered, total: shq.total, facets: shq.facets, searchEngine: 'searchhq' }
+          }
+        }
+
         if (origin && rankMode)
           return fetchRankedPage(request, origin, radius ?? requestedRadius(request), rankMode, page)
 
@@ -95,7 +116,7 @@ export default new Action({
         return { rows, total }
       }
 
-      let { rows, total, personalized } = await fetchPage(false)
+      let { rows, total, personalized, facets, searchEngine } = await fetchPage(false)
       let radius = origin ? requestedRadius(request) : null
       // What the answer was actually scoped to. The page shows this as the
       // selected country chip: a list filtered to the US while "Everywhere"
@@ -121,6 +142,8 @@ export default new Action({
           rows = attempt.rows
           total = attempt.total
           personalized = attempt.personalized
+          facets = attempt.facets
+          searchEngine = attempt.searchEngine
           if (total >= MIN_NEARBY_RESULTS)
             break
         }
@@ -140,6 +163,8 @@ export default new Action({
           rows = anywhere.rows
           total = anywhere.total
           personalized = anywhere.personalized
+          facets = anywhere.facets
+          searchEngine = anywhere.searchEngine
           radius = null
         }
       }
@@ -159,7 +184,7 @@ export default new Action({
        * would be a lie.
        */
       if (total === 0 && !readString(request, 'country')) {
-        ({ rows, total } = await fetchPage(true))
+        ({ rows, total, facets, searchEngine } = await fetchPage(true))
         appliedCountry = undefined
       }
 
@@ -227,6 +252,8 @@ export default new Action({
           // what this athlete saved and did, or is best match because there
           // is nothing to steer by yet. The page names the shelf from it.
           ...(personalized !== undefined ? { personalized } : {}),
+          ...(searchEngine ? { searchEngine } : {}),
+          ...(facets ? { facets } : {}),
         },
       }), 'list', answeredFromUrlAlone)
     }
@@ -550,6 +577,34 @@ interface Box {
   maxLat: number
   minLng: number
   maxLng: number
+}
+
+/** Read query filters in SearchHQ's structured form, matching `applyFilters` one-to-one. */
+function readTrailSearchFilters(
+  request: { get: (key: string) => any },
+  skipInferredCountry = false,
+  radiusOverride?: number,
+): TrailSearchFilters {
+  const state = readString(request, 'state')
+  const difficulty = readString(request, 'difficulty')
+  const routeType = readString(request, 'routeType') ?? readString(request, 'route_type')
+  const source = readString(request, 'source')
+  return {
+    country: resolveCountry(request, skipInferredCountry),
+    state: state && /^[a-z]{2}(?:-[a-z0-9]{1,3})?$/i.test(state) ? state.toUpperCase() : undefined,
+    difficulty: difficulty && DIFFICULTIES.has(difficulty) ? difficulty : undefined,
+    routeType: routeType && ROUTE_TYPES.has(routeType) ? routeType : undefined,
+    source: source && SOURCES.has(source) ? source : undefined,
+    minDistance: readNumber(request, 'minDistance'),
+    maxDistance: readNumber(request, 'maxDistance'),
+    minElevation: readNumber(request, 'minElevation'),
+    maxElevation: readNumber(request, 'maxElevation'),
+    minRating: readNumber(request, 'minRating'),
+    dogsAllowed: readString(request, 'dogsAllowed') === 'true',
+    accessible: readString(request, 'accessible') === 'true',
+    nationalTrail: readString(request, 'nationalTrail') === 'true',
+    box: originBox(request, radiusOverride),
+  }
 }
 
 /** The box a "near me" list is answered in, or null when it is not one. */

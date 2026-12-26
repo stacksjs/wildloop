@@ -8,6 +8,7 @@
 // with it.
 
 import { Auth } from '@stacksjs/auth'
+import { removeClubFromSearchhq } from '../../Support/searchhq'
 
 export default new Action({
   name: 'Club Destroy',
@@ -34,6 +35,7 @@ export default new Action({
       for (const m of memberships)
         await ClubMember.delete(m.id)
       await Club.delete(clubId)
+      removeClubFromSearchhq(clubId)
 
       return response.json({ success: true, deleted: { id: clubId, members: memberships.length } })
     }
