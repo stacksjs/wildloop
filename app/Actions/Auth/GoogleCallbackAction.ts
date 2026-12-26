@@ -48,7 +48,7 @@ export default new Action({
   description: 'Complete a sign-in with Google',
   method: 'GET',
 
-  async handle(request: any) {
+  async handle(request) {
     const cookieHeader = request.headers?.get?.('cookie') ?? request.header?.('cookie') ?? null
     const issued = cookieValue(cookieHeader, STATE_COOKIE)
     const spent = clearCookieHeader(STATE_COOKIE)

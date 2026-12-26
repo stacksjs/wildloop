@@ -55,7 +55,7 @@ export default new Action({
   // refused before anything is exchanged.
   skipCsrf: true,
 
-  async handle(request: any) {
+  async handle(request) {
     const cookieHeader = request.headers?.get?.('cookie') ?? request.header?.('cookie') ?? null
     const issued = cookieValue(cookieHeader, APPLE_STATE_COOKIE)
     const spent = clearCrossSiteCookieHeader(APPLE_STATE_COOKIE)

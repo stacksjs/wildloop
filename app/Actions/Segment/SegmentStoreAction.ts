@@ -30,7 +30,7 @@ export default new Action({
   description: 'Create a segment from part of one of your activities',
   method: 'POST',
 
-  async handle(request: any) {
+  async handle(request) {
     const user = await Auth.user().catch(() => null)
     if (!user?.id)
       return response.json({ success: false, error: 'Sign in to create a segment.' }, 401)

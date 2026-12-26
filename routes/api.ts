@@ -380,8 +380,8 @@ route.group({ prefix: '/shipping' }, () => {
 // Sitemaps, including the trail catalog the framework's route-derived
 // /sitemap.xml cannot know about. Under /api because that is the prefix the
 // frontend proxies here; robots.txt points at it and allows the path.
-route.get('/sitemap.xml', async () => (await import('../app/Support/sitemap')).sitemapIndex())
-route.get('/sitemap-pages.xml', async () => (await import('../app/Support/sitemap')).sitemapPages())
+route.get('/sitemap.xml', 'Actions/SitemapIndexXmlAction')
+route.get('/sitemap-pages.xml', 'Actions/SitemapPagesXmlAction')
 route.get('/sitemap-trails-{page}.xml', 'Actions/SitemapTrailsPageXmlAction')
 
 // Where the request appears to be coming from, so the catalog can open on

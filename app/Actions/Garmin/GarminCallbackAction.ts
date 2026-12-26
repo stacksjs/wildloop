@@ -19,18 +19,18 @@ export default new Action({
   method: 'GET',
 
   async handle(request) {
-    const url = new URL(request.url)
-    const nativeState=url.searchParams.get('state') ?? ''
-    if(nativeState.startsWith(NATIVE_GARMIN_STATE_PREFIX))
-      return nativeGarminRedirect(url.searchParams.get('code'),nativeState,url.searchParams.get('error') || (!isConfigured(garminConfig) ? 'unavailable' : null))
+    const code = request.get<string>('code') || null
+    const returnedState = request.get<string>('state') || null
+    const oauthError = request.get<string>('error') || null
+    const nativeState = returnedState ?? ''
+    if (nativeState.startsWith(NATIVE_GARMIN_STATE_PREFIX))
+      return nativeGarminRedirect(code, nativeState, oauthError || (!isConfigured(garminConfig) ? 'unavailable' : null))
     if (!isConfigured(garminConfig)) return backToSettings('unavailable')
     // Garmin reports a refusal here rather than by status code. Someone who
     // pressed Cancel should land on a page that says so, not an error.
-    if (url.searchParams.get('error'))
+    if (oauthError)
       return backToSettings('denied')
 
-    const code = url.searchParams.get('code')
-    const returnedState = url.searchParams.get('state')
     if (!code || !returnedState)
       return backToSettings('failed')
 
