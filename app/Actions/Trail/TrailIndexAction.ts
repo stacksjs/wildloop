@@ -106,13 +106,15 @@ export default new Action({
           return fetchRankedPage(request, origin, radius ?? requestedRadius(request), rankMode, page)
 
         const byLength = lengthOrder(request)
-        const rows = byLength
-          ? await fetchLengthOrderedPage(request, skipInferredCountry, radius, byLength, page)
-          : await applyOrder(applyFilters(Trail.query(), request, skipInferredCountry, radius), request)
-            .limit(page.limit)
-            .offset(page.offset)
-            .get()
-        const total = await countListed(request, skipInferredCountry, radius)
+        const [rows, total] = await Promise.all([
+          byLength
+            ? fetchLengthOrderedPage(request, skipInferredCountry, radius, byLength, page)
+            : applyOrder(applyFilters(Trail.query(), request, skipInferredCountry, radius), request)
+                .limit(page.limit)
+                .offset(page.offset)
+                .get(),
+          countListed(request, skipInferredCountry, radius),
+        ])
         return { rows, total }
       }
 
@@ -191,8 +193,14 @@ export default new Action({
       // A trail folded from pieces shows the whole trail: its length and
       // ascent with the pieces', and its own beside them (#1002,
       // app/Support/wholeTrail.ts). Its line stays its own.
-      const wholes = await wholeTrails((rows ?? []).map((row: any) => Number(row.id)))
-      const shown = (await withBestTrailCovers(rows ?? [])).map((row: Record<string, unknown>) => withWholeTrail(row, wholes.get(Number(row.id))))
+      const rowList = rows ?? []
+      const [wholes, covered] = rowList.length > 0
+        ? await Promise.all([
+            wholeTrails(rowList.map((row: any) => Number(row.id))),
+            withBestTrailCovers(rowList),
+          ])
+        : [new Map(), []]
+      const shown = covered.map((row: Record<string, unknown>) => withWholeTrail(row, wholes.get(Number(row.id))))
       const trails = shown.map((row: Record<string, unknown>) => ({
         ...row,
         // Thinned to within three metres of the stored line: half the bytes,
@@ -513,8 +521,13 @@ function applyFilters(
     query = query.whereRaw(WHOLE_DIFFICULTY_SQL, difficulty, difficulty, difficulty)
 
   const routeType = readString(request, 'routeType') ?? readString(request, 'route_type')
-  if (routeType && ROUTE_TYPES.has(routeType))
-    query = query.where('route_type', routeType)
+  if (routeType && ROUTE_TYPES.has(routeType)) {
+    // Literal constant lets SQLite engage the compact partial index
+    // `trails_loop_browse_index` (only ~4% of catalog rows are loops).
+    query = routeType === 'loop'
+      ? query.whereRaw(`route_type = 'loop'`)
+      : query.where('route_type', routeType)
+  }
 
   const source = readString(request, 'source')
   if (source && SOURCES.has(source))
@@ -548,11 +561,14 @@ function applyFilters(
   if (minRating !== null && minRating > 0)
     query = query.where('rating', '>=', Math.min(minRating, 5))
 
+  // Literal predicates let SQLite engage the compact partial indexes
+  // `trails_dogs_browse_index` (~1.4% of rows) and
+  // `trails_accessible_browse_index` (~2.6% of rows).
   if (readString(request, 'dogsAllowed') === 'true')
-    query = query.where('dogs_allowed', true)
+    query = query.whereRaw('dogs_allowed = 1')
 
   if (readString(request, 'accessible') === 'true')
-    query = query.where('wheelchair_accessible', true)
+    query = query.whereRaw('wheelchair_accessible = 1')
 
   if (readString(request, 'nationalTrail') === 'true')
     query = query.where('national_trail', true)
