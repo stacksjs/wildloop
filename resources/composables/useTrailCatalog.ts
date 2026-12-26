@@ -71,6 +71,10 @@ export interface TrailQueryResult {
    * there was nobody or nothing to steer by. What a shelf calls itself.
    */
   personalized?: boolean
+  /** Present when SearchHQ answered a text search. */
+  searchEngine?: 'searchhq'
+  /** Facet counts returned by SearchHQ (`difficulty`, `route_type`, `country`). */
+  facets?: Record<string, Array<{ value: string | number, count: number }>>
 }
 
 /**
@@ -259,5 +263,7 @@ export async function queryTrails(query: TrailQuery): Promise<TrailQueryResult> 
     country: typeof country === 'string' && country ? country : null,
     ...(Number.isFinite(radius) && radius > 0 ? { radius } : {}),
     ...(typeof payload?.meta?.personalized === 'boolean' ? { personalized: payload.meta.personalized } : {}),
+    ...(payload?.meta?.searchEngine === 'searchhq' ? { searchEngine: 'searchhq' as const } : {}),
+    ...(payload?.meta?.facets && typeof payload?.meta?.facets === 'object' ? { facets: payload.meta.facets } : {}),
   }
 }
