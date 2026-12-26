@@ -5,6 +5,7 @@
 // moment after the list does. See app/Support/trailReviewers for the SQL.
 
 import { db } from '@stacksjs/orm'
+import { cachedRecentReviewers, cacheRecentReviewers } from '../../Support/reviewCache'
 import {
   buildReviewerSummaries,
   readTrailIds,
@@ -26,12 +27,23 @@ export default new Action({
       return response.json({ success: true, windowDays: RECENT_WINDOW_DAYS, trails: {} })
 
     try {
-      const rows = await db.sql`${db.unsafe(recentReviewersSql(ids, recentCutoff()))}`.execute() as ReviewerRow[]
+      const { hits, misses } = cachedRecentReviewers(ids)
+      if (misses.length === 0) {
+        return response.json({
+          success: true,
+          windowDays: RECENT_WINDOW_DAYS,
+          trails: hits,
+        })
+      }
+
+      const rows = await db.sql`${db.unsafe(recentReviewersSql(misses, recentCutoff()))}`.execute() as ReviewerRow[]
+      const fetched = buildReviewerSummaries(rows ?? [])
+      cacheRecentReviewers(misses, fetched)
 
       return response.json({
         success: true,
         windowDays: RECENT_WINDOW_DAYS,
-        trails: buildReviewerSummaries(rows ?? []),
+        trails: { ...hits, ...fetched },
       })
     }
     catch (error) {
