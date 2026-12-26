@@ -168,8 +168,84 @@ export default {
   },
 
   SEARCH_ENGINE_DRIVER: {
-    validation: schema.enum(['meilisearch', 'algolia', 'typesense']),
-    default: 'meilisearch',
+    validation: schema.enum(['meilisearch', 'algolia', 'typesense', 'opensearch', 'zig-search', 'database', 'collection', 'null']),
+    default: 'zig-search',
+  },
+
+  // SearchHQ (`buddy hq:connect searchhq`) and self-hosted zig-search.
+  SEARCHHQ_URL: {
+    validation: schema.string(),
+    default: 'https://searchhq.org',
+  },
+
+  SEARCHHQ_POOL_URL: {
+    validation: schema.string(),
+    default: 'https://pool.searchhq.org',
+  },
+
+  SEARCHHQ_KEY: {
+    validation: schema.string(),
+    default: '',
+  },
+
+  SEARCHHQ_READ_KEY: {
+    validation: schema.string(),
+    default: '',
+  },
+
+  SEARCHHQ_PROJECT_ID: {
+    validation: schema.string(),
+    default: '',
+  },
+
+  SEARCHHQ_INDEX_PREFIX: {
+    validation: schema.string(),
+    default: '',
+  },
+
+  SEARCHHQ_TIMEOUT_MS: {
+    validation: schema.number(),
+    default: 800,
+  },
+
+  ZIG_SEARCH_MODE: {
+    validation: schema.enum(['server', 'embedded']),
+    default: 'server',
+  },
+
+  ZIG_SEARCH_URL: {
+    validation: schema.string(),
+    default: '',
+  },
+
+  ZIG_SEARCH_HOST: {
+    validation: schema.string(),
+    default: '127.0.0.1',
+  },
+
+  ZIG_SEARCH_PORT: {
+    validation: schema.number(),
+    default: 8108,
+  },
+
+  ZIG_SEARCH_PROTOCOL: {
+    validation: schema.enum(['http', 'https']),
+    default: 'http',
+  },
+
+  ZIG_SEARCH_API_KEY: {
+    validation: schema.string(),
+    default: '',
+  },
+
+  ZIG_SEARCH_NAMESPACE: {
+    validation: schema.string(),
+    default: '',
+  },
+
+  ZIG_SEARCH_DATA_DIR: {
+    validation: schema.string(),
+    default: '',
   },
 
   STRIPE_SECRET_KEY: {
