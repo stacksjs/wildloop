@@ -41,6 +41,7 @@ export interface SearchhqSynonymItem {
 export interface SearchhqRuntimeConfig {
   enabled: boolean
   baseUrl: string
+  controlUrl: string
   readKey: string
   writeKey: string
   namespace: string
@@ -196,6 +197,7 @@ export function resolveSearchhqConfig(env: Record<string, string | undefined> = 
   const readKey = (env.SEARCHHQ_READ_KEY || writeKey).trim()
   const explicitUrl = (env.ZIG_SEARCH_URL || '').trim()
   const poolUrl = (env.SEARCHHQ_POOL_URL || 'https://pool.searchhq.org').trim()
+  const controlUrl = (env.SEARCHHQ_URL || 'https://searchhq.org').trim().replace(/\/+$/, '')
   const explicitHost = (env.ZIG_SEARCH_HOST || '').trim()
 
   let baseUrl = ''
@@ -222,6 +224,7 @@ export function resolveSearchhqConfig(env: Record<string, string | undefined> = 
   return {
     enabled,
     baseUrl,
+    controlUrl,
     readKey,
     writeKey,
     namespace,
@@ -615,6 +618,40 @@ export async function swapCollectionAlias(
   if (!res.ok) {
     const text = await res.text().catch(() => '')
     throw new Error(`SearchHQ swap alias "${alias}" -> "${physicalCollection}" failed (${res.status}): ${text.slice(0, 200)}`)
+  }
+}
+
+/**
+ * Notify SearchHQ's control plane (`POST /api/v1/indexes/sync`) that an index
+ * sync completed so it is recorded in the project's audit log. Best-effort:
+ * returns false and never throws when unreachable or when talking to a
+ * standalone zig-search server.
+ */
+export async function reportSearchhqIndexSync(
+  meta: { deploymentId?: string, commitSha?: string } = {},
+  deps: SearchhqDeps = {},
+): Promise<boolean> {
+  const cfg = deps.config ?? resolveSearchhqConfig()
+  if (!cfg.enabled || !cfg.writeKey || !cfg.controlUrl)
+    return false
+  const doFetch = deps.fetch ?? fetch
+  try {
+    const res = await doFetch(`${cfg.controlUrl}/api/v1/indexes/sync`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'Authorization': `Bearer ${cfg.writeKey}`,
+      },
+      body: JSON.stringify({
+        ...(meta.deploymentId ? { deploymentId: meta.deploymentId } : {}),
+        ...(meta.commitSha ? { commitSha: meta.commitSha } : {}),
+      }),
+      signal: AbortSignal.timeout(3000),
+    })
+    return res.ok
+  }
+  catch {
+    return false
   }
 }
 

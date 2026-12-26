@@ -6,6 +6,7 @@ import {
   ensureCollection,
   escapeFilterValue,
   pushSynonyms,
+  reportSearchhqIndexSync,
   resetSearchhqState,
   resolveSearchhqConfig,
   searchCollection,
@@ -176,6 +177,22 @@ describe('searchCollection and admin operations', () => {
     expect(ok.configured).toBe(true)
     expect(ok.ok).toBe(true)
     expect(ok.baseUrl).toBe('https://pool.searchhq.org')
+  })
+
+  it('reports index syncs to SearchHQ control plane audit endpoint', async () => {
+    let seenUrl = ''
+    let seenBody = ''
+    const ok = await reportSearchhqIndexSync({ commitSha: 'abcdef1', deploymentId: 'rel-1' }, {
+      config: cfg,
+      fetch: (async (input: any, init: any) => {
+        seenUrl = String(input)
+        seenBody = String(init?.body ?? '')
+        return Response.json({ ok: true }, { status: 201 })
+      }) as typeof fetch,
+    })
+    expect(ok).toBe(true)
+    expect(seenUrl).toBe('https://searchhq.org/api/v1/indexes/sync')
+    expect(JSON.parse(seenBody)).toEqual({ commitSha: 'abcdef1', deploymentId: 'rel-1' })
   })
 })
 

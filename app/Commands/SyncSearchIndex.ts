@@ -3,7 +3,7 @@ import process from 'node:process'
 import { intro, log, outro } from '@stacksjs/cli'
 import { db } from '@stacksjs/orm'
 import { ExitCode } from '@stacksjs/types'
-import { listSearchhqCollections, resolveSearchhqConfig, searchhqHealth } from '../Support/searchhq'
+import { listSearchhqCollections, reportSearchhqIndexSync, resolveSearchhqConfig, searchhqHealth } from '../Support/searchhq'
 import { parseCollectionSelection, syncSearchhqIndexes } from '../Support/searchSync'
 
 /**
@@ -80,6 +80,12 @@ export default function (cli: CLI) {
         const totalIndexed = report.collections.reduce((sum, item) => sum + item.indexed, 0)
         const totalScanned = report.collections.reduce((sum, item) => sum + item.scanned, 0)
         const totalFailed = report.collections.reduce((sum, item) => sum + item.failed, 0)
+
+        if (!options.dryRun && totalFailed === 0 && totalIndexed > 0) {
+          const commitSha = process.env.GIT_COMMIT || process.env.GITHUB_SHA || undefined
+          const deploymentId = process.env.DEPLOYMENT_ID || undefined
+          await reportSearchhqIndexSync({ commitSha, deploymentId }, { config: cfg })
+        }
 
         await outro(
           options.dryRun
