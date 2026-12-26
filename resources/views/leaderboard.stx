@@ -13,11 +13,11 @@
    * page's own scope and not into a module it imports.
    */
   useSeoMeta({
-    title: 'Leaderboard — Wildloop',
+    title: 'Leaderboard - Wildloop',
     description: 'Who is covering the most ground and holding the most territory on Wildloop this week, and all time.',
     canonical: 'https://wildloop.org/leaderboard',
     robots: 'index, follow, max-image-preview:large',
-    ogTitle: 'Leaderboard — Wildloop',
+    ogTitle: 'Leaderboard - Wildloop',
     ogDescription: 'Who is covering the most ground and holding the most territory on Wildloop this week, and all time.',
     ogType: 'website',
     ogUrl: 'https://wildloop.org/leaderboard',
@@ -25,7 +25,7 @@
     ogSiteName: 'Wildloop',
     ogLocale: 'en_US',
     twitterCard: 'summary_large_image',
-    twitterTitle: 'Leaderboard — Wildloop',
+    twitterTitle: 'Leaderboard - Wildloop',
     twitterDescription: 'Who is covering the most ground and holding the most territory on Wildloop this week, and all time.',
     twitterImage: 'https://wildloop.org/images/social/og-default.jpg',
   })
@@ -43,7 +43,7 @@
     periodPhrase,
   } from '../functions/leaderboard'
   import { resolveNearby } from '../composables/useNearby'
-  useHead({ title: 'Leaderboard — Wildloop' })
+  useHead({ title: 'Leaderboard - Wildloop' })
 
   interface LeaderEntry {
     userId: number

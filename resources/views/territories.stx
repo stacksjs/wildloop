@@ -19,11 +19,11 @@
    * relative path is dropped and the link previews as a bare URL.
    */
   useSeoMeta({
-    title: 'Territory — Wildloop',
+    title: 'Territory - Wildloop',
     description: 'Every closed loop you run claims the ground inside it. See who holds what, and what is being contested right now.',
     canonical: 'https://wildloop.org/territories',
     robots: 'index, follow, max-image-preview:large',
-    ogTitle: 'Territory — Wildloop',
+    ogTitle: 'Territory - Wildloop',
     ogDescription: 'Every closed loop you run claims the ground inside it. See who holds what, and what is being contested right now.',
     ogType: 'website',
     ogUrl: 'https://wildloop.org/territories',
@@ -31,7 +31,7 @@
     ogSiteName: 'Wildloop',
     ogLocale: 'en_US',
     twitterCard: 'summary_large_image',
-    twitterTitle: 'Territory — Wildloop',
+    twitterTitle: 'Territory - Wildloop',
     twitterDescription: 'Every closed loop you run claims the ground inside it. See who holds what, and what is being contested right now.',
     twitterImage: 'https://wildloop.org/images/social/og-territory.jpg',
   })
