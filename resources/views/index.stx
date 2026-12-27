@@ -40,7 +40,7 @@
 
 <script client>
   import { fetchCoverage, fetchSearchSuggestions, queryTrails } from '../composables/useTrailCatalog'
-  import { isNativeMobile } from '@stacksjs/mobile'
+  import { hasNativeMobileHost } from '@stacksjs/mobile/browser'
   import { nativeShellReady } from '../functions/native-shell-ready'
   import { useAppInstall } from '../composables/useAppInstall'
   import { locatePrecisely, locating as nearbyLocating, resolveNearby } from '../composables/useNearby'
@@ -340,7 +340,7 @@
   const sampleStory = activitySharePreview(sampleActivity, sampleRoute, 'story')
 
   onMount(() => {
-    if (isNativeMobile()) {
+    if (hasNativeMobileHost()) {
       navigate('/feed')
       return
     }

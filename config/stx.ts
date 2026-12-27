@@ -53,6 +53,15 @@ export default {
    */
   externalizePageSetup: true,
 
+  /**
+   * Pre-warm primary public routes at production server boot so the first
+   * visitor after a deploy does not pay cold SSR + template compilation (~2.5s
+   * on /clubs, /events, /search, /app).
+   */
+  pageWarmup: {
+    paths: ['/', '/trails', '/clubs', '/events', '/app', '/search'],
+  },
+
   site: {
     url: 'https://wildloop.org',
   },
@@ -125,7 +134,7 @@ export default {
 
         { rel: 'preconnect', href: 'https://fonts.googleapis.com' },
         { rel: 'preconnect', href: 'https://fonts.gstatic.com', crossorigin: true },
-        { rel: 'stylesheet', href: 'https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700;800&family=Geist+Mono:wght@400;500;600&family=Outfit:wght@600;700;800;900&display=swap' },
+        { rel: 'stylesheet', href: 'https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;600&family=Outfit:wght@600;700;900&display=swap' },
         // Native shell rules must be in the initial document head. Component
         // stylesheet links are emitted in the body and load too late for some
         // bundled WebViews.
