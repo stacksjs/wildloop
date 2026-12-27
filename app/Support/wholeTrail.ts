@@ -311,6 +311,14 @@ export const WHOLE_AT_MOST_SQL = {
  */
 export const WHOLE_DIFFICULTY_SQL = '(id IN (SELECT trail_id FROM trail_totals WHERE trail_totals.difficulty = ?) OR (difficulty = ? AND id NOT IN (SELECT trail_id FROM trail_totals WHERE trail_totals.difficulty <> ?)))'
 
+/**
+ * Country-scoped variant of `WHOLE_DIFFICULTY_SQL` using
+ * `trail_totals_country_difficulty_index (country, difficulty)`.
+ * Takes `(country, difficulty, difficulty, country, difficulty)` so SQLite
+ * never probes trail rows from other countries during a country-scoped filter.
+ */
+export const WHOLE_DIFFICULTY_BY_COUNTRY_SQL = '(id IN (SELECT trail_id FROM trail_totals WHERE trail_totals.country = ? AND trail_totals.difficulty = ?) OR (difficulty = ? AND id NOT IN (SELECT trail_id FROM trail_totals WHERE trail_totals.country = ? AND trail_totals.difficulty <> ?)))'
+
 /** Positive integer ids, once each, as the JSON `json_each` reads. */
 function idList(ids: Iterable<number>): string {
   return JSON.stringify([...new Set([...ids].map(Number).filter(id => Number.isInteger(id) && id > 0))])

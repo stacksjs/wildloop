@@ -11,7 +11,7 @@ import { NOT_FOLDED_SQL } from '../../Support/trailFragments'
 import { trailStreetShares } from '../../Support/trailStreetShares'
 import { athleteTaste } from '../../Support/trailTaste'
 import { milesBetween, RANK_COLUMNS, rankTrails } from '../../Support/trailRanking'
-import { WHOLE_AT_LEAST_SQL, WHOLE_AT_MOST_SQL, WHOLE_DIFFICULTY_SQL, wholeTrails, withWholeTrail } from '../../Support/wholeTrail'
+import { WHOLE_AT_LEAST_SQL, WHOLE_AT_MOST_SQL, WHOLE_DIFFICULTY_BY_COUNTRY_SQL, WHOLE_DIFFICULTY_SQL, wholeTrails, withWholeTrail } from '../../Support/wholeTrail'
 import type { RankMode } from '../../Support/trailRanking'
 import type { SearchhqFacetValue, TrailSearchFilters } from '../../Support/searchhq'
 import { difficultyIsEstimated } from '../../../resources/functions/trail-difficulty'
@@ -516,10 +516,14 @@ function applyFilters(
     query = query.where('state', state.toUpperCase())
 
   // On the whole trail's grade, as the list shows it (`trail_totals`,
-  // app/Support/wholeTrail.ts).
+  // app/Support/wholeTrail.ts). Scope `trail_totals` by country when a
+  // country filter is active so SQLite hits `trail_totals_country_difficulty_index`.
   const difficulty = readString(request, 'difficulty')
-  if (difficulty && DIFFICULTIES.has(difficulty))
-    query = query.whereRaw(WHOLE_DIFFICULTY_SQL, difficulty, difficulty, difficulty)
+  if (difficulty && DIFFICULTIES.has(difficulty)) {
+    query = country
+      ? query.whereRaw(WHOLE_DIFFICULTY_BY_COUNTRY_SQL, country, difficulty, difficulty, country, difficulty)
+      : query.whereRaw(WHOLE_DIFFICULTY_SQL, difficulty, difficulty, difficulty)
+  }
 
   const routeType = readString(request, 'routeType') ?? readString(request, 'route_type')
   if (routeType && ROUTE_TYPES.has(routeType)) {

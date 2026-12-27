@@ -123,16 +123,17 @@ describe('migration 0000000208 performance indexes', () => {
     expect(plan(loops.sql, loops.params)).not.toContain('TEMP B-TREE')
   })
 
-  it('uses covering index scans for WHOLE_DIFFICULTY_SQL count queries', () => {
+  it('uses covering index scans for WHOLE_DIFFICULTY_BY_COUNTRY_SQL count queries', () => {
     const detail = plan(`
       SELECT COUNT(*)
       FROM trails
       WHERE id NOT IN (SELECT trail_id FROM trail_parts)
         AND country = ?
-        AND (id IN (SELECT trail_id FROM trail_totals WHERE trail_totals.difficulty = ?)
-          OR (difficulty = ? AND id NOT IN (SELECT trail_id FROM trail_totals WHERE trail_totals.difficulty <> ?)))
-    `, ['US', 'hard', 'hard', 'hard'])
+        AND (id IN (SELECT trail_id FROM trail_totals WHERE trail_totals.country = ? AND trail_totals.difficulty = ?)
+          OR (difficulty = ? AND id NOT IN (SELECT trail_id FROM trail_totals WHERE trail_totals.country = ? AND trail_totals.difficulty <> ?)))
+    `, ['US', 'US', 'hard', 'hard', 'US', 'hard'])
     expect(detail).toContain('COVERING INDEX trails_country_difficulty_index')
+    expect(detail).toContain('COVERING INDEX trail_totals_country_difficulty_index')
   })
 
   it('uses the approved partial index for approvedTrailPhotos', () => {
