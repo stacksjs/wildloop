@@ -3,6 +3,15 @@ import { afterAll, beforeAll, describe, expect, it } from 'bun:test'
 import Trail from '../../app/Models/Trail'
 import { FEATURED_ORDER } from '../../app/Support/catalogOrder'
 import { NOT_FOLDED_SQL } from '../../app/Support/trailFragments'
+import {
+  COUNT_WHOLE_DIFFICULTY_BY_COUNTRY_SQL,
+  WHOLE_AT_LEAST_BY_COUNTRY_SQL,
+  WHOLE_AT_LEAST_ORDER_SQL,
+  WHOLE_AT_MOST_BY_COUNTRY_SQL,
+  WHOLE_AT_MOST_ORDER_SQL,
+  WHOLE_DIFFICULTY_BY_COUNTRY_SQL,
+  WHOLE_DIFFICULTY_ORDER_SQL,
+} from '../../app/Support/wholeTrail'
 import qbConfig from '../../config/query-builder'
 import { trailCatalogDatabase } from '../fixtures/trailCatalogDatabase'
 
@@ -27,8 +36,9 @@ beforeAll(() => {
   db = trailCatalogDatabase()
   const insert = db.prepare(`INSERT INTO trails
     (id, name, location, distance, elevation, difficulty, rating, review_count, national_trail, latitude, longitude, geometry, uuid, source, source_id, country, state, state_name, dogs_allowed, wheelchair_accessible, route_type)
-    VALUES (?, ?, 'Somewhere', ?, 0, ?, 0, 0, ?, ?, ?, '[[0,0],[0.001,0.001]]', ?, 'osm', ?, ?, ?, ?, ?, ?, ?)`)
+    VALUES (?, ?, 'Somewhere', ?, ?, ?, 0, 0, ?, ?, ?, '[[0,0],[0.001,0.001]]', ?, 'osm', ?, ?, ?, ?, ?, ?, ?)`)
   const part = db.prepare(`INSERT INTO trail_parts (trail_id, part_of, country, folded_at) VALUES (?, ?, ?, 'then')`)
+  const total = db.prepare(`INSERT INTO trail_totals (trail_id, country, latitude, longitude, distance, elevation, pieces, difficulty, computed_at) VALUES (?, ?, ?, ?, ?, ?, 2, ?, 'then')`)
   const photo = db.prepare(`INSERT INTO trail_photo_candidates
     (trail_id, file_title, url, page_url, credit, license, license_url, status, priority, reviewed_at)
     VALUES (?, ?, 'https://example.com/a.jpg', 'https://example.com/a', 'Alice', 'CC BY 4.0', 'https://example.com/lic', ?, 1, '2026-01-01T00:00:00Z')`)
@@ -38,6 +48,7 @@ beforeAll(() => {
       const country = id % 5 === 0 ? 'DE' : 'US'
       const state = country === 'US' ? US_STATES[id % US_STATES.length]! : DE_STATES[id % DE_STATES.length]!
       const miles = ((id * 7919) % 4000) / 100
+      const elevation = (id * 173) % 3500
       const difficulty = id % 31 === 0 ? 'hard' : id % 11 === 0 ? 'moderate' : 'easy'
       const dogs = id % 70 === 0 ? 1 : 0
       const accessible = id % 40 === 0 ? 1 : 0
@@ -46,6 +57,7 @@ beforeAll(() => {
         id,
         `Trail ${id}`,
         miles,
+        elevation,
         difficulty,
         id % 500 === 0 ? 1 : 0,
         39 + (id % 100) / 100,
@@ -61,6 +73,11 @@ beforeAll(() => {
       )
       if (id % 4 === 0)
         part.run(id, id - 1, country)
+      else if (id % 13 === 0) {
+        // Folded whole trails: mix of upgraded grade, unchanged grade, and ungraded (NULL).
+        const wholeDiff = id % 39 === 0 ? null : id % 26 === 0 ? 'hard' : 'moderate'
+        total.run(id, country, 39 + (id % 100) / 100, -105 + (id % 77) / 100, miles + 3.5, elevation + 600, wholeDiff)
+      }
       if (id <= 400)
         photo.run(id, `File:${id}.jpg`, id % 10 === 0 ? 'approved' : 'pending')
     }
@@ -134,6 +151,76 @@ describe('migration 0000000208 performance indexes', () => {
     `, ['US', 'US', 'hard', 'hard', 'US', 'hard'])
     expect(detail).toContain('COVERING INDEX trails_country_difficulty_index')
     expect(detail).toContain('COVERING INDEX trail_totals_country_difficulty_index')
+  })
+
+  it('walks trails_country_browse_order_index with no TEMP B-TREE for ordered difficulty, distance, and elevation pages', () => {
+    const diff = featuredQuery(q => q.where('country', 'US').whereRaw(WHOLE_DIFFICULTY_ORDER_SQL, 'easy'))
+    const diffPlan = plan(diff.sql, diff.params)
+    expect(diffPlan).toContain('trails_country_browse_order_index')
+    expect(diffPlan).not.toContain('TEMP B-TREE')
+    expect(diffPlan).not.toContain('MULTI-INDEX OR')
+
+    const dist = featuredQuery(q => q.where('country', 'US').whereRaw(WHOLE_AT_LEAST_ORDER_SQL.distance, 5))
+    const distPlan = plan(dist.sql, dist.params)
+    expect(distPlan).toContain('trails_country_browse_order_index')
+    expect(distPlan).not.toContain('TEMP B-TREE')
+
+    const elev = featuredQuery(q => q.where('country', 'US').whereRaw(WHOLE_AT_LEAST_ORDER_SQL.elevation, 1000))
+    const elevPlan = plan(elev.sql, elev.params)
+    expect(elevPlan).toContain('trails_country_browse_order_index')
+    expect(elevPlan).not.toContain('TEMP B-TREE')
+  })
+
+  it('keeps exact semantic parity between correlated-PK order predicates, country count predicates, and 3-term difficulty counts', () => {
+    for (const grade of ['easy', 'moderate', 'hard']) {
+      const legacy = db.query(`
+        SELECT COUNT(*) AS n FROM trails
+        WHERE ${NOT_FOLDED_SQL} AND country = ? AND ${WHOLE_DIFFICULTY_BY_COUNTRY_SQL}
+      `).get('US', 'US', grade, grade, 'US', grade) as { n: number }
+      const orderCount = db.query(`
+        SELECT COUNT(*) AS n FROM trails
+        WHERE ${NOT_FOLDED_SQL} AND country = ? AND ${WHOLE_DIFFICULTY_ORDER_SQL}
+      `).get('US', grade) as { n: number }
+      const fastCount = db.query(COUNT_WHOLE_DIFFICULTY_BY_COUNTRY_SQL).get(
+        'US',
+        grade,
+        'US',
+        grade,
+        'US',
+        grade,
+        'US',
+        'US',
+        grade,
+        'US',
+        grade,
+      ) as { n: number }
+      expect(orderCount.n).toBe(legacy.n)
+      expect(fastCount.n).toBe(legacy.n)
+    }
+
+    const minDistLegacy = db.query(`SELECT COUNT(*) AS n FROM trails WHERE ${NOT_FOLDED_SQL} AND country = ? AND ${WHOLE_AT_LEAST_BY_COUNTRY_SQL.distance}`).get('US', 5, 'US', 5) as { n: number }
+    const minDistOrder = db.query(`SELECT COUNT(*) AS n FROM trails WHERE ${NOT_FOLDED_SQL} AND country = ? AND ${WHOLE_AT_LEAST_ORDER_SQL.distance}`).get('US', 5) as { n: number }
+    expect(minDistOrder.n).toBe(minDistLegacy.n)
+
+    const maxDistLegacy = db.query(`SELECT COUNT(*) AS n FROM trails WHERE ${NOT_FOLDED_SQL} AND country = ? AND ${WHOLE_AT_MOST_BY_COUNTRY_SQL.distance}`).get('US', 8, 'US', 8) as { n: number }
+    const maxDistOrder = db.query(`SELECT COUNT(*) AS n FROM trails WHERE ${NOT_FOLDED_SQL} AND country = ? AND ${WHOLE_AT_MOST_ORDER_SQL.distance}`).get('US', 8) as { n: number }
+    expect(maxDistOrder.n).toBe(maxDistLegacy.n)
+
+    const minElevLegacy = db.query(`SELECT COUNT(*) AS n FROM trails WHERE ${NOT_FOLDED_SQL} AND country = ? AND ${WHOLE_AT_LEAST_BY_COUNTRY_SQL.elevation}`).get('US', 1000, 'US', 1000) as { n: number }
+    const minElevOrder = db.query(`SELECT COUNT(*) AS n FROM trails WHERE ${NOT_FOLDED_SQL} AND country = ? AND ${WHOLE_AT_LEAST_ORDER_SQL.elevation}`).get('US', 1000) as { n: number }
+    expect(minElevOrder.n).toBe(minElevLegacy.n)
+
+    const maxElevLegacy = db.query(`SELECT COUNT(*) AS n FROM trails WHERE ${NOT_FOLDED_SQL} AND country = ? AND ${WHOLE_AT_MOST_BY_COUNTRY_SQL.elevation}`).get('US', 1500, 'US', 1500) as { n: number }
+    const maxElevOrder = db.query(`SELECT COUNT(*) AS n FROM trails WHERE ${NOT_FOLDED_SQL} AND country = ? AND ${WHOLE_AT_MOST_ORDER_SQL.elevation}`).get('US', 1500) as { n: number }
+    expect(maxElevOrder.n).toBe(maxElevLegacy.n)
+  })
+
+  it('uses migration 0000000212 elevation indexes for country-scoped elevation count queries', () => {
+    const detail = plan(`
+      SELECT COUNT(*) FROM trails
+      WHERE ${NOT_FOLDED_SQL} AND country = ? AND ${WHOLE_AT_LEAST_BY_COUNTRY_SQL.elevation}
+    `, ['US', 1000, 'US', 1000])
+    expect(detail).toContain('trail_totals_country_elevation_index')
   })
 
   it('uses the approved partial index for approvedTrailPhotos', () => {
