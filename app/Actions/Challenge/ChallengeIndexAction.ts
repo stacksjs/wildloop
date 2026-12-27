@@ -8,6 +8,7 @@
 // challenges page can render its active/sent/received/completed tabs.
 
 import { Auth } from '@stacksjs/auth'
+import { db } from '@stacksjs/orm'
 import { avatarOf } from '../../Support/avatars'
 import User from '../../Models/User'
 
@@ -22,13 +23,19 @@ export default new Action({
       return response.json({ success: false, error: 'Authentication required' }, 401)
 
     try {
-      const all = (await Challenge.all()) ?? []
-      const mine = all.filter((c: any) => c.challenger_id === userId || c.challenged_id === userId)
+      const mine = (await db.sql`
+        SELECT *
+        FROM challenges
+        WHERE challenger_id = ${userId} OR challenged_id = ${userId}
+        ORDER BY created_at DESC, id DESC
+      `.execute()) as any[] ?? []
 
       const userIds = [...new Set(mine.flatMap((c: any) => [c.challenger_id, c.challenged_id]).filter(Boolean))]
       const territoryIds = [...new Set(mine.map((c: any) => c.territory_id).filter(Boolean))]
-      const users = userIds.length ? await User.whereIn('id', userIds).get() : []
-      const territories = territoryIds.length ? await Territory.whereIn('id', territoryIds).get() : []
+      const [users, territories] = await Promise.all([
+        userIds.length ? (async () => (await User.whereIn('id', userIds).get()) ?? [])() : Promise.resolve([]),
+        territoryIds.length ? (async () => (await Territory.whereIn('id', territoryIds).select('id', 'name').get()) ?? [])() : Promise.resolve([]),
+      ])
       const userName = new Map(users.map((u: any) => [u.id, u.name]))
       const userAvatar = new Map(users.map((u: any) => [u.id, avatarOf(u)]))
       const territoryName = new Map(territories.map((t: any) => [t.id, t.name]))

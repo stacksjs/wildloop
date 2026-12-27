@@ -137,17 +137,18 @@ export default new Action({
       const viewerInt = viewerId !== null && Number.isSafeInteger(Number(viewerId)) && Number(viewerId) > 0
         ? Number(viewerId)
         : null
+      const followingIds = positiveIds(viewerFollowing)
+      const followingCsv = followingIds.join(',')
       if (viewerInt !== null) {
         visibilityClauses.push(`activities.user_id = ${viewerInt}`)
-        const followingIds = positiveIds(viewerFollowing)
-        if (followingIds.length > 0)
-          visibilityClauses.push(`(activities.visibility = 'followers' AND activities.user_id IN (${followingIds.join(',')}))`)
+        if (followingCsv)
+          visibilityClauses.push(`(activities.visibility = 'followers' AND activities.user_id IN (${followingCsv}))`)
       }
       clauses.push(`(${visibilityClauses.join(' OR ')})`)
 
-      const blockedList = positiveIds(blockedIds)
-      if (blockedList.length > 0)
-        clauses.push(`activities.user_id NOT IN (${blockedList.join(',')})`)
+      const blockedCsv = positiveIds(blockedIds).join(',')
+      if (blockedCsv)
+        clauses.push(`activities.user_id NOT IN (${blockedCsv})`)
 
       const filterUserId = userId !== undefined && userId !== null && Number.isSafeInteger(Number(userId)) && Number(userId) > 0
         ? Number(userId)
@@ -160,10 +161,8 @@ export default new Action({
       if (activityType)
         clauses.push(`activities.activity_type = '${activityType}'`)
 
-      if (scope === 'following') {
-        const followingIds = positiveIds(viewerFollowing)
-        clauses.push(followingIds.length > 0 ? `activities.user_id IN (${followingIds.join(',')})` : '1 = 0')
-      }
+      if (scope === 'following')
+        clauses.push(followingCsv ? `activities.user_id IN (${followingCsv})` : '1 = 0')
 
       const whereSql = db.unsafe(clauses.join(' AND '))
       const [pageRows, countRows] = await Promise.all([
