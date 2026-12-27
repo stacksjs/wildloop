@@ -10,7 +10,7 @@
     "@bughq/stacks": "^0.2.2",
     "@iconify-json/lucide": "^1.2.137",
     "@ts-analytics/tracking": "^0.1.17",
-    "stacks": "^0.76.18",
+    "stacks": "^0.76.19",
     "ts-health": "^0.1.0",
     "ts-maps": "0.5.12",
     "ts-web-scraper": "^0.1.10"
