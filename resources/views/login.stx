@@ -149,7 +149,7 @@
   <div class="grid min-h-[calc(100dvh-3.5rem)] bg-[#f4f6f3] lg:grid-cols-2 dark:bg-[#0b1411]">
     <div class="relative hidden overflow-hidden bg-[#0c1a16] lg:flex lg:flex-col lg:justify-end lg:p-12">
       <Image
-        src="/images/marketing/wildloop-ridge-runner.jpg"
+        src="/images/marketing/wildloop-ridge-runner.webp"
         alt="Trail runner moving along an alpine ridge at dawn"
         width="1440"
         height="960"

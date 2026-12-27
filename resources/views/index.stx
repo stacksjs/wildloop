@@ -379,7 +379,7 @@
   {{-- Above the fold: full-bleed ridge photography, concise promise, SearchHQ autocomplete --}}
   <section class="hero-stage relative z-[1] grid place-items-center overflow-x-clip bg-[#07110f]" data-nav-overlay>
     <Image
-      src="/images/marketing/wildloop-ridge-runner.jpg"
+      src="/images/marketing/wildloop-ridge-runner.webp"
       alt=""
       width="1440"
       height="960"
@@ -589,7 +589,7 @@
         <article class="section-rise overflow-hidden rounded-3xl border border-slate-200/80 bg-white shadow-sm md:col-span-7 dark:border-slate-800 dark:bg-[#13221d]">
           <div class="aspect-[4/3] overflow-hidden sm:aspect-[16/10]">
             <Image
-              src="/images/marketing/wildloop-territory-aerial.jpg"
+              src="/images/marketing/wildloop-territory-aerial.webp"
               alt="Aerial view of a singletrack running loop winding across misty coastal emerald headlands above an ocean cove"
               width="1152"
               height="864"
@@ -614,7 +614,7 @@
         {{-- Cell 2: Deep forest overhead trail photography --}}
         <article class="section-rise relative overflow-hidden rounded-3xl border border-slate-200/80 bg-[#0d1c17] md:col-span-5 dark:border-slate-800">
           <Image
-            src="/images/marketing/wildloop-forest-trail.jpg"
+            src="/images/marketing/wildloop-forest-trail.webp"
             alt="Two hikers following an S-shaped trail through dense mossy green forest"
             width="960"
             height="1200"
@@ -675,7 +675,7 @@
     <div class="mx-auto max-w-7xl px-4 py-20 sm:px-6 lg:px-8 lg:py-28">
       <div class="section-rise overflow-hidden rounded-3xl border border-slate-200/80 shadow-sm dark:border-slate-800">
         <Image
-          src="/images/marketing/wildloop-fkt-ridge.jpg"
+          src="/images/marketing/wildloop-fkt-ridge.webp"
           alt="A lone trail runner climbing a sunlit rocky alpine ridge singletrack with jagged misty mountain peaks behind"
           width="1344"
           height="756"
@@ -734,7 +734,7 @@
         <div class="grid lg:grid-cols-[1.08fr_0.92fr]">
           <div class="relative min-h-[20rem] overflow-hidden lg:min-h-[30rem]">
             <Image
-              src="/images/marketing/wildloop-backyard-dusk.jpg"
+              src="/images/marketing/wildloop-backyard-dusk.webp"
               alt="Three trail runners with headlamps running along a misty evergreen singletrack loop at twilight"
               width="1344"
               height="756"
@@ -839,7 +839,7 @@
 
       <div class="section-rise overflow-hidden rounded-3xl border border-slate-200/80 bg-[#0d1c17] shadow-lg dark:border-slate-800">
         <Image
-          src="/images/marketing/wildloop-phone-trail.jpg"
+          src="/images/marketing/wildloop-phone-trail.webp"
           alt="A trail runner holding a smartphone at a misty mountain trailhead displaying an emerald closed-loop route on a dark contour map"
           width="1152"
           height="864"

@@ -242,6 +242,6 @@ export const EDGE_CACHEABLE_API_PATHS = {
  * the edge for the length of a TTL.
  */
 export const EDGE_CACHEABLE_PAGES = {
-  exact: ['/', '/trails', '/support', '/privacy', '/terms'],
+  exact: ['/', '/app', '/trails', '/support', '/privacy', '/terms'],
   prefixes: ['/trail/'],
 } as const
