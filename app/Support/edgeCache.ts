@@ -225,7 +225,7 @@ export function withEdgeCache(
  * only says where asking is worthwhile.
  */
 export const EDGE_CACHEABLE_API_PATHS = {
-  exact: ['/api/trails', '/api/trails/stats', '/api/search/suggest'],
+  exact: ['/api/trails', '/api/trails/stats', '/api/search', '/api/search/suggest'],
   /** `/api/trails/{id}` and nothing below it: reviews, photos and records stay out. */
   trailDetailPrefix: '/api/trails/',
 } as const

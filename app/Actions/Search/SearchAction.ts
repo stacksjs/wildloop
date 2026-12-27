@@ -8,6 +8,7 @@
 import { Auth } from '@stacksjs/auth'
 import { db } from '@stacksjs/orm'
 import { searchAthletes } from '../../Support/athleteSearch'
+import { withEdgeCache } from '../../Support/edgeCache'
 import { eventDirectory } from '../../Support/eventDirectory'
 import { searchPlacesConfigured } from '../../Support/placeSearch'
 import { buildSuggestions, placeSuggestionsSql, suggestMatch, trailSuggestionsSql } from '../../Support/searchSuggest'
@@ -29,10 +30,12 @@ export default new Action({
       const viewerId = (await Auth.user().catch(() => null))?.id ?? null
       const runSqlParams = async (sql: string, params: unknown[] = []) => (await db.sql`${db.unsafe(sql, params)}`.execute() as any[]) ?? []
       const runSql = async (sql: string) => (await db.sql`${db.unsafe(sql)}`.execute() as any[]) ?? []
-      const [blockedList, { memberClubIds, enteredEventIds }] = await Promise.all([
-        blockedUserIdsFor(viewerId),
-        loadViewerSearchMemberships(runSqlParams, viewerId),
-      ])
+      const [blockedList, { memberClubIds, enteredEventIds }] = viewerId
+        ? await Promise.all([
+            blockedUserIdsFor(viewerId),
+            loadViewerSearchMemberships(runSqlParams, viewerId),
+          ])
+        : [[], { memberClubIds: new Set<number>(), enteredEventIds: new Set<number>() }]
       const blockedUserIds = new Set<number>(blockedList)
 
       const result = await runUnifiedSearch(query, {
@@ -104,13 +107,10 @@ export default new Action({
         },
       })
 
-      const res = response.json({
+      return withEdgeCache(request, response.json({
         success: true,
         ...result,
-      })
-      if (viewerId)
-        res.headers.set('Cache-Control', 'private, no-store')
-      return res
+      }), 'list', !viewerId)
     }
     catch (error) {
       console.error('[search] unified search failed:', error)
