@@ -45,6 +45,14 @@ export default {
   componentsDir: 'resources/components',
   layoutsDir: 'resources/layouts',
 
+  /**
+   * Serve shared client setup (layout partials like stores/nav, page setup,
+   * and authored expression registries) as immutable hashed `/_stx/modules.*.js`
+   * assets instead of inlining ~90+ KB of identical JS into every HTML response.
+   * Only applies in serve mode; static/native builds are unaffected.
+   */
+  externalizePageSetup: true,
+
   site: {
     url: 'https://wildloop.org',
   },
