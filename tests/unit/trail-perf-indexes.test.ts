@@ -27,7 +27,7 @@ beforeAll(() => {
   db = trailCatalogDatabase()
   const insert = db.prepare(`INSERT INTO trails
     (id, name, location, distance, elevation, difficulty, rating, review_count, national_trail, latitude, longitude, geometry, uuid, source, source_id, country, state, state_name, dogs_allowed, wheelchair_accessible, route_type)
-    VALUES (?, ?, 'Somewhere', ?, 0, 'easy', 0, 0, ?, ?, ?, '[[0,0],[0.001,0.001]]', ?, 'osm', ?, ?, ?, ?, ?, ?, ?)`)
+    VALUES (?, ?, 'Somewhere', ?, 0, ?, 0, 0, ?, ?, ?, '[[0,0],[0.001,0.001]]', ?, 'osm', ?, ?, ?, ?, ?, ?, ?)`)
   const part = db.prepare(`INSERT INTO trail_parts (trail_id, part_of, country, folded_at) VALUES (?, ?, ?, 'then')`)
   const photo = db.prepare(`INSERT INTO trail_photo_candidates
     (trail_id, file_title, url, page_url, credit, license, license_url, status, priority, reviewed_at)
@@ -38,6 +38,7 @@ beforeAll(() => {
       const country = id % 5 === 0 ? 'DE' : 'US'
       const state = country === 'US' ? US_STATES[id % US_STATES.length]! : DE_STATES[id % DE_STATES.length]!
       const miles = ((id * 7919) % 4000) / 100
+      const difficulty = id % 31 === 0 ? 'hard' : id % 11 === 0 ? 'moderate' : 'easy'
       const dogs = id % 70 === 0 ? 1 : 0
       const accessible = id % 40 === 0 ? 1 : 0
       const routeType = id % 25 === 0 ? 'loop' : 'out-and-back'
@@ -45,6 +46,7 @@ beforeAll(() => {
         id,
         `Trail ${id}`,
         miles,
+        difficulty,
         id % 500 === 0 ? 1 : 0,
         39 + (id % 100) / 100,
         -105 + (id % 77) / 100,
@@ -119,6 +121,18 @@ describe('migration 0000000208 performance indexes', () => {
     const loops = featuredQuery(q => q.where('country', 'US').whereRaw(`route_type = 'loop'`))
     expect(plan(loops.sql, loops.params)).toContain('trails_loop_browse_index')
     expect(plan(loops.sql, loops.params)).not.toContain('TEMP B-TREE')
+  })
+
+  it('uses covering index scans for WHOLE_DIFFICULTY_SQL count queries', () => {
+    const detail = plan(`
+      SELECT COUNT(*)
+      FROM trails
+      WHERE id NOT IN (SELECT trail_id FROM trail_parts)
+        AND country = ?
+        AND (id IN (SELECT trail_id FROM trail_totals WHERE trail_totals.difficulty = ?)
+          OR (difficulty = ? AND id NOT IN (SELECT trail_id FROM trail_totals WHERE trail_totals.difficulty <> ?)))
+    `, ['US', 'hard', 'hard', 'hard'])
+    expect(detail).toContain('COVERING INDEX trails_country_difficulty_index')
   })
 
   it('uses the approved partial index for approvedTrailPhotos', () => {
