@@ -27,12 +27,13 @@ export default new Action({
 
     try {
       const viewerId = (await Auth.user().catch(() => null))?.id ?? null
-      const blockedList = await blockedUserIdsFor(viewerId)
-      const blockedUserIds = new Set<number>(blockedList)
-
       const runSqlParams = async (sql: string, params: unknown[] = []) => (await db.sql`${db.unsafe(sql, params)}`.execute() as any[]) ?? []
       const runSql = async (sql: string) => (await db.sql`${db.unsafe(sql)}`.execute() as any[]) ?? []
-      const { memberClubIds, enteredEventIds } = await loadViewerSearchMemberships(runSqlParams, viewerId)
+      const [blockedList, { memberClubIds, enteredEventIds }] = await Promise.all([
+        blockedUserIdsFor(viewerId),
+        loadViewerSearchMemberships(runSqlParams, viewerId),
+      ])
+      const blockedUserIds = new Set<number>(blockedList)
 
       const result = await runUnifiedSearch(query, {
         scope,
@@ -70,8 +71,12 @@ export default new Action({
           },
           async clubs() {
             const q = textQuery(query)
-            const rows = ((await Club.all()) ?? [])
-              .filter((c: any) => (!c.is_private || memberClubIds.has(Number(c.id))) && matchesText(q, c.name, c.location))
+            const memberCsv = [...memberClubIds].filter(id => Number.isSafeInteger(id) && id > 0).join(',')
+            const visibilitySql = db.unsafe(memberCsv ? `(is_private = 0 OR is_private IS NULL OR id IN (${memberCsv}))` : `(is_private = 0 OR is_private IS NULL)`)
+            const rows = ((await db.sql`
+              SELECT id, name, location, is_private FROM clubs WHERE ${visibilitySql}
+            `.execute().catch(() => [])) as any[])
+              .filter((c: any) => matchesText(q, c.name, c.location))
             const clubIds = rows.map((c: any) => Number(c.id))
             const counts = new Map<number, number>()
             if (clubIds.length > 0) {

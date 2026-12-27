@@ -5,6 +5,8 @@
 // user hasn't started yet come back with progress 0 so the UI can render the
 // full badge wall.
 
+import { cachedAchievements } from '../../Support/achievementCache'
+
 export default new Action({
   name: 'User Achievements',
   description: 'List achievement definitions with a user\'s progress',
@@ -16,8 +18,10 @@ export default new Action({
       return response.json({ success: false, error: 'User ID is required' }, 400)
 
     try {
-      const definitions = (await Achievement.all()) ?? []
-      const rows = (await UserAchievement.where('user_id', '=', userId).get()) ?? []
+      const [definitions, rows] = await Promise.all([
+        cachedAchievements(),
+        (async () => (await UserAchievement.where('user_id', '=', userId).get()) ?? [])(),
+      ])
       const progressByAchievement = new Map(rows.map((r: any) => [r.achievement_id, r]))
 
       const achievements = definitions.map((d: any) => {

@@ -53,23 +53,25 @@ export default new Action({
       else if (statusParam !== 'all')
         query = query.where('status', '=', 'verified')
 
-      const rows = (await query.get()) ?? []
+      // Fetch matching rows and admin role in parallel, then sort and slice
+      // before hydrating athlete and trail metadata so we never look up users
+      // or trails for rows outside the requested page.
+      const [rows, isAdmin] = await Promise.all([
+        (async () => (await query.get()) ?? [])(),
+        isAdminUser(viewerId),
+      ])
 
       // A rejected claim is visible only to its author and to reviewers.
       // Publishing "we did not believe this person" is a reputational act the
       // site has no business performing on its own.
-      const isAdmin = await isAdminUser(viewerId)
-      const visible = rows.filter((row: any) =>
-        PUBLIC_STATUSES.includes(row.status) || isAdmin || row.user_id === viewerId)
+      const visible = rows
+        .filter((row: any) => PUBLIC_STATUSES.includes(row.status) || isAdmin || row.user_id === viewerId)
+        .sort((a: any, b: any) =>
+          Date.parse(b.finished_at ?? b.started_at) - Date.parse(a.finished_at ?? a.started_at)
+          || Number(b.id) - Number(a.id))
 
-      const shaped = await shapeEfforts(visible)
-      // Newest first by whichever clock the row actually has: a finished
-      // record sorts by its finish, an attempt still out there by its start.
-      shaped.sort((a, b) =>
-        Date.parse(b.finishedAt ?? b.startedAt) - Date.parse(a.finishedAt ?? a.startedAt)
-        || b.id - a.id)
-
-      const { items, meta } = paginate(shaped, readPageParams(request, { defaultLimit: 30, maxLimit: 100 }))
+      const { items: pageRows, meta } = paginate(visible, readPageParams(request, { defaultLimit: 30, maxLimit: 100 }))
+      const items = await shapeEfforts(pageRows)
       return response.json({ success: true, efforts: items, meta })
     }
     catch (error) {
