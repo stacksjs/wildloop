@@ -41,10 +41,14 @@ describe('mobile Buddy commands', () => {
     for await (const path of new Bun.Glob('resources/**/*.{stx,ts}').scan({ cwd: projectRoot, absolute: true }))
       clientSources.push(await Bun.file(path).text())
 
-    // @stacksjs/mobile bundles Craft's browser runtime, so importing the
-    // published package is enough for a web build, an STX client bundle, and
-    // a native WebView alike. Nothing may reach back into storage/framework.
-    expect(packageJson.dependencies['@stacksjs/mobile']).toBeString()
+    // @stacksjs/mobile bundles Craft's browser runtime and is shipped with
+    // `stacks`, so resolving the published package from node_modules is enough
+    // for a web build, an STX client bundle, and a native WebView alike.
+    // Nothing may reach back into storage/framework.
+    const resolvedMobile = Bun.resolveSync('@stacksjs/mobile', projectRoot)
+    expect(packageJson.dependencies.stacks).toBeString()
+    expect(resolvedMobile).toContain('/node_modules/@stacksjs/mobile/')
+    expect(resolvedMobile).not.toContain('storage/framework/core')
     expect(clientSources.some(source => source.includes("from '@stacksjs/mobile'"))).toBe(true)
     expect(clientSources.every(source => !source.includes('storage/framework/core'))).toBe(true)
   })
