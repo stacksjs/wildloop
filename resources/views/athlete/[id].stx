@@ -433,7 +433,7 @@
           Records
         </h2>
         <div class="divide-y divide-slate-100 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm dark:divide-slate-700/70 dark:border-slate-700 dark:bg-slate-800 dark:shadow-none">
-          <template :for="record in records">
+          <span :for="record in records" class="contents">
             <StxLink x-to="'/effort/' + record.id" class="group flex min-h-16 items-center justify-between gap-4 px-4 py-3 transition hover:bg-slate-50 dark:hover:bg-slate-700/40">
               <div class="min-w-0">
                 <p class="truncate text-sm font-semibold text-slate-900 group-hover:text-emerald-700 dark:text-white dark:group-hover:text-emerald-400">{{ record.trailName }}</p>
@@ -441,7 +441,7 @@
               </div>
               <p class="shrink-0 font-display text-base font-bold tabular-nums text-emerald-700 dark:text-emerald-400">{{ record.elapsedLabel }}</p>
             </StxLink>
-          </template>
+          </span>
         </div>
       </section>
 
@@ -449,7 +449,7 @@
       <section>
         <h2 class="mb-3 font-display text-xl font-bold text-slate-900 dark:text-white">Recent activities</h2>
         <div :if="profile.recentActivities.length > 0" class="divide-y divide-slate-100 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm dark:divide-slate-700/70 dark:border-slate-700 dark:bg-slate-800 dark:shadow-none">
-          <template :for="a in profile.recentActivities">
+          <span :for="a in profile.recentActivities" class="contents">
             <StxLink x-to="'/activity/' + a.id" class="group flex min-h-16 items-center gap-3 px-4 py-3 transition hover:bg-slate-50 dark:hover:bg-slate-700/40">
               <div x-class="recentTopo(a.id)" class="relative h-14 w-14 shrink-0 overflow-hidden rounded-xl">
                 <svg :if="recentRoute(a).points !== ''" viewBox="0 0 100 100" class="absolute inset-0 h-full w-full" role="img" x-aria-label="'Route of this ' + a.activityType">
@@ -472,7 +472,7 @@
                 <p class="text-xs tabular-nums text-slate-400 dark:text-slate-500">{{ a.elevationGain.toLocaleString() + ' ft' }}</p>
               </div>
             </StxLink>
-          </template>
+          </span>
         </div>
         <p :if="profile.recentActivities.length === 0" class="rounded-2xl border border-dashed border-slate-300 px-6 py-10 text-center text-sm text-slate-500 dark:border-slate-700 dark:text-slate-400">No activities yet.</p>
       </section>
