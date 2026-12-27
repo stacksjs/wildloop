@@ -98,7 +98,8 @@ export default new Action({
             const full = ((await Trail.whereIn('id', shq.ids).get()) ?? []) as any[]
             const byId = new Map(full.map(row => [Number(row.id), row]))
             const ordered = shq.ids.map(id => byId.get(id)).filter(Boolean)
-            return { rows: ordered, total: shq.total, facets: shq.facets, searchEngine: 'searchhq' }
+            if (ordered.length > 0)
+              return { rows: ordered, total: shq.total, facets: shq.facets, searchEngine: 'searchhq' }
           }
         }
 
