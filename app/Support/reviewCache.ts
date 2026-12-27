@@ -11,8 +11,12 @@
  * catalog cannot grow it without limit.
  */
 
+import type { ReviewerSummary } from './trailReviewers'
+
 export const REVIEW_CACHE_TTL_MS = 15 * 60 * 1000
+export const RECENT_REVIEWERS_CACHE_TTL_MS = 5 * 60 * 1000
 const MAX_ENTRIES = 5000
+const MAX_REVIEWER_ENTRIES = 10_000
 
 interface Entry {
   trailId: number
@@ -20,7 +24,13 @@ interface Entry {
   body: unknown
 }
 
+interface ReviewerCacheEntry {
+  expires: number
+  summary: ReviewerSummary | null
+}
+
 const entries = new Map<string, Entry>()
+const reviewerEntries = new Map<number, ReviewerCacheEntry>()
 
 function keyOf(trailId: number, page: string): string {
   return `${trailId}:${page}`
@@ -54,7 +64,52 @@ export function cacheReviews(trailId: number, page: string, body: unknown, now: 
   }
 }
 
-/** Forget every cached page of these trails' reviews. */
+/** Partition requested trail IDs into fresh cached reviewer summaries and misses. */
+export function cachedRecentReviewers(
+  trailIds: number[],
+  now: number = Date.now(),
+): { hits: Record<number, ReviewerSummary>, misses: number[] } {
+  const hits: Record<number, ReviewerSummary> = {}
+  const misses: number[] = []
+
+  for (const trailId of trailIds) {
+    const entry = reviewerEntries.get(trailId)
+    if (!entry || entry.expires <= now) {
+      if (entry)
+        reviewerEntries.delete(trailId)
+      misses.push(trailId)
+      continue
+    }
+    // Refresh LRU recency so hot catalog pages stay warm.
+    reviewerEntries.delete(trailId)
+    reviewerEntries.set(trailId, entry)
+    if (entry.summary)
+      hits[trailId] = entry.summary
+  }
+
+  return { hits, misses }
+}
+
+/** Cache per-trail recent reviewer summaries (including empty misses as null). */
+export function cacheRecentReviewers(
+  queriedTrailIds: number[],
+  summaries: Record<number, ReviewerSummary>,
+  now: number = Date.now(),
+): void {
+  const expires = now + RECENT_REVIEWERS_CACHE_TTL_MS
+  for (const trailId of queriedTrailIds) {
+    reviewerEntries.delete(trailId)
+    reviewerEntries.set(trailId, { expires, summary: summaries[trailId] ?? null })
+  }
+  while (reviewerEntries.size > MAX_REVIEWER_ENTRIES) {
+    const oldest = reviewerEntries.keys().next().value
+    if (oldest === undefined)
+      break
+    reviewerEntries.delete(oldest)
+  }
+}
+
+/** Forget every cached page and reviewer summary for these trails. */
 export function invalidateTrailReviews(...trailIds: number[]): void {
   const ids = new Set(trailIds.map(Number).filter(id => Number.isInteger(id) && id > 0))
   if (!ids.size)
@@ -63,9 +118,12 @@ export function invalidateTrailReviews(...trailIds: number[]): void {
     if (ids.has(entry.trailId))
       entries.delete(key)
   }
+  for (const id of ids)
+    reviewerEntries.delete(id)
 }
 
 /** For tests. */
 export function clearReviewCache(): void {
   entries.clear()
+  reviewerEntries.clear()
 }

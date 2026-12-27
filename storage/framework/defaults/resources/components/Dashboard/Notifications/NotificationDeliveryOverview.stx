@@ -1,3 +1,4 @@
+@import('../UI/Button', '../UI/ErrorBanner')
 <script client>
 import type {
   NotificationDelivery,
@@ -24,6 +25,7 @@ const overview = state<NotificationDeliveryOverview>({
   recent: [],
 })
 const isLoading = state(true)
+const loadError = state('')
 const selectedDelivery = state<NotificationDelivery | null>(null)
 const showDetails = state(false)
 
@@ -49,8 +51,11 @@ function channelIcon(channel: string): string {
   return 'i-hugeicons-message-01'
 }
 
-function openDelivery(event: CustomEvent<NotificationDelivery>): void {
-  selectedDelivery.set(event.detail)
+function openDelivery(payload: NotificationDelivery | CustomEvent<NotificationDelivery>): void {
+  const delivery = payload instanceof CustomEvent ? payload.detail : payload
+  if (!delivery)
+    return
+  selectedDelivery.set(delivery)
   showDetails.set(true)
 }
 
@@ -61,10 +66,21 @@ function closeDelivery(): void {
 
 async function loadOverview(): Promise<void> {
   isLoading.set(true)
-  const result = await fetchNotificationDeliveryOverview()
-  if (result)
+  loadError.set('')
+  try {
+    const result = await fetchNotificationDeliveryOverview()
+    if (!result) {
+      loadError.set('Notification delivery overview could not be loaded.')
+      return
+    }
     overview.set(result)
-  isLoading.set(false)
+  }
+  catch (error) {
+    loadError.set(error instanceof Error ? error.message : 'Notification delivery overview could not be loaded.')
+  }
+  finally {
+    isLoading.set(false)
+  }
 }
 
 onMount(loadOverview)
@@ -82,8 +98,12 @@ onMount(loadOverview)
       </div>
       <Button href="/notifications/history" variant="secondary">
         View History
-        <span class="h-4 w-4 i-hugeicons-arrow-right-01"></span>
+        <span aria-hidden="true" class="h-4 w-4 i-hugeicons-arrow-right-01"></span>
       </Button>
+    </div>
+
+    <div :if="loadError()" class="mt-4">
+      <ErrorBanner :message="loadError()" :loading="isLoading()" @retry="loadOverview" />
     </div>
 
     <dl class="grid gap-3 grid-cols-2 lg:grid-cols-5 mt-6">
@@ -135,7 +155,7 @@ onMount(loadOverview)
         <div :if="!isLoading && overview.channels.length === 0" class="px-4 py-10 text-center text-gray-500 text-sm dark:text-neutral-400 bg-white dark:bg-neutral-700 ring-1 ring-gray-200 rounded-lg dark:ring-neutral-600">
           No active channels yet.
         </div>
-        <article :for="channel in overview.channels" class="px-4 py-4 bg-white dark:bg-neutral-700 ring-1 ring-gray-200 rounded-lg dark:ring-neutral-600">
+        <article :for="channel in overview.channels" :key="channel.channel" class="px-4 py-4 bg-white dark:bg-neutral-700 ring-1 ring-gray-200 rounded-lg dark:ring-neutral-600">
           <div class="flex items-center justify-between">
             <div class="inline-flex gap-2 items-center font-medium text-gray-900 text-sm dark:text-neutral-100">
               <span :class="'h-5 w-5 ' + channelIcon(channel.channel)"></span>
@@ -144,7 +164,7 @@ onMount(loadOverview)
             <span class="font-mono text-gray-500 text-xs dark:text-neutral-400">{{ attemptLabel(channel.total) }}</span>
           </div>
           <div class="overflow-hidden mt-4 h-2 bg-gray-100 dark:bg-neutral-600 rounded-full">
-            <div class="h-full bg-green-500 rounded-full" style="width: {{ channel.success_rate }}%"></div>
+            <div class="h-full bg-green-500 rounded-full" :style="'width: ' + channel.success_rate + '%'"></div>
           </div>
           <div class="flex items-center justify-between mt-2 text-xs">
             <span class="text-gray-500 dark:text-neutral-400">{{ channel.success_rate }}% successful</span>

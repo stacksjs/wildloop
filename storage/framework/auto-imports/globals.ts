@@ -413,13 +413,17 @@ declare global {
   const routeShapeFor: typeof autoImports.routeShapeFor
   const groupSearchResults: typeof autoImports.groupSearchResults
   const isSearchable: typeof autoImports.isSearchable
+  const unifiedSearchPath: typeof autoImports.unifiedSearchPath
   const searchPaths: typeof autoImports.searchPaths
   const searchSections: typeof autoImports.searchSections
+  const addRecentSearch: typeof autoImports.addRecentSearch
+  const removeRecentSearch: typeof autoImports.removeRecentSearch
   const nothingFoundText: typeof autoImports.nothingFoundText
   const allTrailsText: typeof autoImports.allTrailsText
   const allTrailsPath: typeof autoImports.allTrailsPath
   const MIN_SEARCH_LENGTH: typeof autoImports.MIN_SEARCH_LENGTH
   const SEARCH_SECTIONS: typeof autoImports.SEARCH_SECTIONS
+  const SEARCH_SCOPE_TABS: typeof autoImports.SEARCH_SCOPE_TABS
   const SEARCH_QUICK_LINKS: typeof autoImports.SEARCH_QUICK_LINKS
   const segmentDraft: typeof autoImports.segmentDraft
   const cumulativeMiles: typeof autoImports.cumulativeMiles

@@ -27,22 +27,31 @@ export default function (cli: CLI) {
     .action(async (options: { dryRun: boolean }) => {
       const perf = await intro('buddy territory:ranks')
 
-      const stats = ((await TerritoryStats.all()) ?? []) as any[]
-      if (!stats.length) {
+      const since = new Date(Date.now() - 8 * 86_400_000).toISOString().slice(0, 10)
+      const [stats, gainEvents] = await Promise.all([
+        TerritoryStats.query()
+          .select('id', 'user_id', 'total_area_owned', 'total_territories_owned', 'weekly_rank', 'all_time_rank')
+          .get() as Promise<any[]>,
+        TerritoryHistory
+          .whereIn('event_type', ['claimed', 'conquered'])
+          .select('user_id', 'event_type', 'area_at_event', 'created_at')
+          .where('created_at', '>=', since)
+          .get() as Promise<any[]>,
+      ])
+
+      const rows = stats ?? []
+      if (!rows.length) {
         log.info('No territory_stats rows - nothing to rank.')
         await outro('Done', { startTime: perf, useSeconds: true })
         process.exit(ExitCode.Success)
       }
 
-      const gainEvents = ((await TerritoryHistory
-        .whereIn('event_type', ['claimed', 'conquered'])
-        .get()) ?? []) as any[]
-
-      const assignments = computeTerritoryRankAssignments(stats, gainEvents)
+      const assignments = computeTerritoryRankAssignments(rows, gainEvents ?? [])
+      const statsById = new Map(rows.map(s => [s.id, s]))
 
       let updated = 0
       for (const a of assignments) {
-        const current = stats.find(s => s.id === a.id)
+        const current = statsById.get(a.id)
         const changed = !current
           || current.weekly_rank !== a.weekly_rank
           || current.all_time_rank !== a.all_time_rank

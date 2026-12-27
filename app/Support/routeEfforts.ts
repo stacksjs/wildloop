@@ -72,8 +72,11 @@ export async function shapeEfforts(rows: any[]): Promise<ShapedEffort[]> {
   const userIds = [...new Set(rows.map(row => row.user_id).filter(Boolean))]
   const trailIds = [...new Set(rows.map(row => row.trail_id).filter(Boolean))]
 
-  const users = userIds.length ? (await User.whereIn('id', userIds).get()) ?? [] : []
-  const trails = trailIds.length ? (await Trail.whereIn('id', trailIds).get()) ?? [] : []
+  const [users, trails] = await Promise.all([
+    userIds.length ? (async () => (await User.whereIn('id', userIds).get()) ?? [])() : Promise.resolve([]),
+    // Narrow projection: skip multi-KB trail geometry blobs when listing records.
+    trailIds.length ? (async () => (await Trail.whereIn('id', trailIds).select('id', 'name', 'distance', 'location').get()) ?? [])() : Promise.resolve([]),
+  ])
   const names = new Map(users.map((user: any) => [user.id, user.name]))
   const avatars = new Map(users.map((user: any) => [user.id, avatarOf(user)]))
   const trailById = new Map(trails.map((trail: any) => [trail.id, trail]))

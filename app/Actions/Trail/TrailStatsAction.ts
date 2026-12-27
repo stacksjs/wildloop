@@ -43,7 +43,11 @@ function roundCoordinate(value: unknown): number | null {
 async function computeCoverageStats(): Promise<CoverageStats> {
   // Grouped by country as well as region: region codes are only unique
   // within a country, so `BE` alone is both Berlin and canton Bern.
-  const [stateRows, countryRows, sourceRows] = await Promise.all([
+  //
+  // Country counts subtract folded pieces via two covering-index GROUP BYs
+  // (`trails` by country minus `trail_parts` by country), matching
+  // `TrailIndexAction.countListed` and avoiding 600k rowid probes.
+  const [stateRows, countryAllRows, countryPartRows, sourceRows] = await Promise.all([
     db.sql`
       SELECT state AS code, state_name AS name, country, COUNT(*) AS count,
         AVG(latitude) AS lat, AVG(longitude) AS lng
@@ -57,9 +61,13 @@ async function computeCoverageStats(): Promise<CoverageStats> {
       SELECT country AS code, COUNT(*) AS count
       FROM trails
       WHERE country IS NOT NULL AND country != ''
-        AND id NOT IN (SELECT trail_id FROM trail_parts)
       GROUP BY country
-      ORDER BY count DESC
+    `.execute() as Promise<Array<{ code: string, count: number }>>,
+    db.sql`
+      SELECT country AS code, COUNT(*) AS count
+      FROM trail_parts
+      WHERE country IS NOT NULL AND country != ''
+      GROUP BY country
     `.execute() as Promise<Array<{ code: string, count: number }>>,
     db.sql`
       SELECT source, COUNT(*) AS count
@@ -69,6 +77,15 @@ async function computeCoverageStats(): Promise<CoverageStats> {
       ORDER BY count DESC
     `.execute() as Promise<Array<{ source: string, count: number }>>,
   ])
+
+  const foldedByCountry = new Map((countryPartRows ?? []).map(row => [row.code, Number(row.count) || 0]))
+  const countries = (countryAllRows ?? [])
+    .map(row => ({
+      code: row.code,
+      count: Math.max(0, (Number(row.count) || 0) - (foldedByCountry.get(row.code) ?? 0)),
+    }))
+    .filter(row => row.count > 0)
+    .sort((a, b) => b.count - a.count)
 
   const states = (stateRows ?? []).map(row => ({
     code: row.code,
@@ -81,7 +98,7 @@ async function computeCoverageStats(): Promise<CoverageStats> {
 
   const value: CoverageStats = {
     total: states.reduce((sum, row) => sum + row.count, 0),
-    countries: (countryRows ?? []).map(row => ({ code: row.code, count: Number(row.count) })),
+    countries,
     states,
     sources: (sourceRows ?? []).map(row => ({ source: row.source, count: Number(row.count) })),
   }

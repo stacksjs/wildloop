@@ -8,6 +8,7 @@
 // club starts with one member.
 
 import { Auth } from '@stacksjs/auth'
+import { syncClubToSearchhq } from '../../Support/searchhq'
 
 const CLUB_TYPES = ['Running', 'Hiking', 'Mixed', 'Territory Game']
 const JOIN_POLICIES = ['open', 'request', 'invite_only']
@@ -62,6 +63,8 @@ export default new Action({
         user_id: userId,
         role: 'owner',
       })
+
+      syncClubToSearchhq({ ...club, member_count: 1 })
 
       return response.json({
         success: true,

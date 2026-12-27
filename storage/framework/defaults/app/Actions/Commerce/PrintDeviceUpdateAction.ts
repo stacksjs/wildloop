@@ -2,7 +2,7 @@ import { Action } from '@stacksjs/actions/runtime'
 import { devices } from '@stacksjs/commerce'
 import { toSnakeCaseKeys } from '@stacksjs/orm'
 import { response } from '@stacksjs/router'
-import { commerceIdentifier, commerceNotFound } from './commerce-action'
+import { commerceAliasError, commerceIdentifier, commerceNotFound } from './commerce-action'
 
 export default new Action({
   name: 'PrintDevice Update',
@@ -16,7 +16,20 @@ export default new Action({
     const { id } = identifier
 
     await request.validate()
-    const data = toSnakeCaseKeys(request.all())
+    const error = commerceAliasError(request, ['mac_address', 'last_ping'])
+    if (error)
+      return error
+
+    const data = toSnakeCaseKeys(request.only([
+      'name',
+      'mac_address',
+      'macAddress',
+      'location',
+      'terminal',
+      'status',
+      'last_ping',
+      'lastPing',
+    ]))
     const model = await devices.update(id, data)
     if (!model)
       return commerceNotFound('Print device', id)

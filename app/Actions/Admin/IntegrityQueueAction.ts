@@ -11,9 +11,8 @@
 
 import { Auth } from '@stacksjs/auth'
 import Activity from '../../Models/Activity'
-import { safeQuery } from '../../Support/safeQuery'
-import Activity from '../../Models/Activity'
 import { isAdminUser } from '../../Support/routeEfforts'
+import { safeQuery } from '../../Support/safeQuery'
 
 interface IntegrityFlag {
   kind?: string

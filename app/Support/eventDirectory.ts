@@ -41,6 +41,8 @@ export interface EventFilters {
   club?: number | null
   /** `?q=` as `textQuery` returns it. */
   query: string
+  /** Pre-matched event ids from SearchHQ; when set, replaces the JS substring match. */
+  matchedIds?: number[] | null
 }
 
 /** Every column the directory shows. Not `loop_route`, which can be a whole track. */
@@ -74,6 +76,10 @@ export function eventListSql(filters: EventFilters): string {
   const club = sqlId(filters.club)
   if (club !== null)
     terms.push(`e.club_id = ${club}`)
+  if (filters.matchedIds) {
+    const matched = idList(filters.matchedIds)
+    terms.push(matched ? `e.id IN (${matched})` : '1 = 0')
+  }
   return `
     SELECT ${EVENT_COLUMNS}
     FROM events e
@@ -148,8 +154,10 @@ function byStatusThenStart(a: any, b: any): number {
 
 /** The page of the directory the endpoint answers with, and its `meta` as `paginate` wrote it. */
 export async function eventDirectory(run: RunSql, filters: EventFilters, page: PageParams, now: number = Date.now()): Promise<{ events: any[], meta: PageMeta }> {
-  const listed = ((await run(eventListSql(filters))) ?? [])
-    .filter((event: any) => matchesText(filters.query, event.name, event.location))
+  const rows = (await run(eventListSql(filters))) ?? []
+  const listed = (filters.matchedIds
+    ? rows
+    : rows.filter((event: any) => matchesText(filters.query, event.name, event.location)))
     .sort(byStatusThenStart)
   const total = listed.length
   const shown = listed.slice(page.offset, page.offset + page.limit)

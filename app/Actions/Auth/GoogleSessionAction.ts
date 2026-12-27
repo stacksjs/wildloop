@@ -14,7 +14,7 @@ export default new Action({
   description: 'Exchange a completed Google sign-in for its session',
   method: 'POST',
 
-  async handle(request: any) {
+  async handle(request) {
     return await spendHandoff(request, HANDOFF_COOKIE)
   },
 })

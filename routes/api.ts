@@ -380,16 +380,9 @@ route.group({ prefix: '/shipping' }, () => {
 // Sitemaps, including the trail catalog the framework's route-derived
 // /sitemap.xml cannot know about. Under /api because that is the prefix the
 // frontend proxies here; robots.txt points at it and allows the path.
-route.get('/sitemap.xml', async () => (await import('../app/Support/sitemap')).sitemapIndex())
-route.get('/sitemap-pages.xml', async () => (await import('../app/Support/sitemap')).sitemapPages())
-route.get('/sitemap-trails-{page}.xml', async (request: any) => {
-  const { sitemapTrails, trailSitemapPage } = await import('../app/Support/sitemap')
-  // This pattern also catches every other unmatched single-segment /api path.
-  const page = trailSitemapPage(new URL(request?.url ?? '/', 'http://localhost').pathname)
-  return page === null
-    ? Response.json({ success: false, error: 'Not found' }, { status: 404 })
-    : sitemapTrails(page)
-})
+route.get('/sitemap.xml', 'Actions/SitemapIndexXmlAction')
+route.get('/sitemap-pages.xml', 'Actions/SitemapPagesXmlAction')
+route.get('/sitemap-trails-{page}.xml', 'Actions/SitemapTrailsPageXmlAction')
 
 // Where the request appears to be coming from, so the catalog can open on
 // somewhere useful without asking for a location permission first.
@@ -410,6 +403,12 @@ route.group({ middleware: 'throttle:120,1' }, () => {
 route.group({ middleware: 'throttle:90,1' }, () => {
   route.get('/geo/path', 'Actions/Geo/GeoPathAction')
   route.get('/geo/climb', 'Actions/Geo/GeoClimbAction')
+})
+
+// Unified SearchHQ-powered search across places, trails, athletes, clubs and
+// events (one round trip, with automatic fallback to SQLite/FTS5).
+route.group({ middleware: 'throttle:120,1' }, () => {
+  route.get('/search', 'Actions/Search/SearchAction')
 })
 
 // Autocomplete for the home search: regions, places and trail names, all from

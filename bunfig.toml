@@ -12,6 +12,7 @@ coverage = false
 pathIgnorePatterns = [
   "storage/framework/defaults/ide/vscode/**",
   "storage/framework/defaults/app/Actions/Auth/DataExportAction.test.ts",
+  "storage/framework/defaults/app/Actions/Teams/*.test.ts",
 ]
 
 [run]

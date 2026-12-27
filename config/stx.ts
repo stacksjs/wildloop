@@ -12,7 +12,7 @@ import { env } from '@stacksjs/env'
  */
 const SITE_URL = 'https://wildloop.org'
 
-const TITLE = 'Wildloop — Trail discovery and GPS tracking for runners and hikers'
+const TITLE = 'Wildloop - Trail discovery and GPS tracking for runners and hikers'
 const DESCRIPTION = 'Find and track trails for running and hiking, with live GPS, pace, splits, elevation, segments and a social feed. Every closed loop also claims territory.'
 const OG_IMAGE = `${SITE_URL}/images/social/og-default.jpg`
 
@@ -44,6 +44,23 @@ export default {
   pagesDir: 'resources/views',
   componentsDir: 'resources/components',
   layoutsDir: 'resources/layouts',
+
+  /**
+   * Serve shared client setup (layout partials like stores/nav, page setup,
+   * and authored expression registries) as immutable hashed `/_stx/modules.*.js`
+   * assets instead of inlining ~90+ KB of identical JS into every HTML response.
+   * Only applies in serve mode; static/native builds are unaffected.
+   */
+  externalizePageSetup: true,
+
+  /**
+   * Pre-warm primary public routes at production server boot so the first
+   * visitor after a deploy does not pay cold SSR + template compilation (~2.5s
+   * on /clubs, /events, /search, /app).
+   */
+  pageWarmup: {
+    paths: ['/', '/trails', '/clubs', '/events', '/app', '/search'],
+  },
 
   site: {
     url: 'https://wildloop.org',
@@ -117,7 +134,7 @@ export default {
 
         { rel: 'preconnect', href: 'https://fonts.googleapis.com' },
         { rel: 'preconnect', href: 'https://fonts.gstatic.com', crossorigin: true },
-        { rel: 'stylesheet', href: 'https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700;800&family=Outfit:wght@700;800;900&display=swap' },
+        { rel: 'stylesheet', href: 'https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;600&family=Outfit:wght@600;700;900&display=swap' },
         // Native shell rules must be in the initial document head. Component
         // stylesheet links are emitted in the body and load too late for some
         // bundled WebViews.

@@ -7,6 +7,7 @@ import { Auth } from '@stacksjs/auth'
 import { db } from '@stacksjs/orm'
 import { validateProfileInput } from '../../../resources/functions/profile-form'
 import { profileResponse } from '../../Support/profileResponse'
+import { syncAthleteToSearchhq } from '../../Support/searchhq'
 
 export default new Action({
   name: 'Profile Update',
@@ -34,6 +35,8 @@ export default new Action({
       UPDATE users SET name = ${name}, bio = ${bio}, location = ${location}, updated_at = ${new Date().toISOString()}
       WHERE id = ${userId}
     `.execute()
+
+    syncAthleteToSearchhq({ id: userId, name, bio, location, avatar: user.avatar })
 
     return profileResponse(userId)
   },

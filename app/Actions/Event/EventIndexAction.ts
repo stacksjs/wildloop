@@ -20,6 +20,7 @@ import { Auth } from '@stacksjs/auth'
 import { db } from '@stacksjs/orm'
 import { eventDirectory } from '../../Support/eventDirectory'
 import { textQuery } from '../../Support/textQuery'
+import { searchEventsWithSearchhq } from '../../Support/unifiedSearch'
 
 export default new Action({
   name: 'Event Index',
@@ -30,6 +31,26 @@ export default new Action({
     try {
       const sessionUser = (await Auth.user().catch(() => null))?.id ?? null
       const run = async (sql: string) => (await db.sql`${db.unsafe(sql)}`.execute() as any[]) ?? []
+      const type = request.get<string>('type')
+      const status = request.get<string>('status')
+      const club = positiveInt(request.get('club'))
+      const query = textQuery(request.get('q'))
+
+      let matchedIds: number[] | null = null
+      let engine: 'searchhq' | undefined
+      if (query) {
+        const shq = await searchEventsWithSearchhq(query, {
+          type,
+          status,
+          clubId: club,
+          limit: 200,
+          offset: 0,
+        })
+        if (shq !== null) {
+          matchedIds = shq.ids
+          engine = 'searchhq'
+        }
+      }
 
       // A club event is only listed to that club's members; a private one only
       // to its host and entrants. Visibility is decided in the query (see
@@ -37,12 +58,13 @@ export default new Action({
       // all, and entrants are counted only for the page being returned.
       const { events, meta } = await eventDirectory(run, {
         viewer: sessionUser,
-        type: request.get<string>('type'),
-        status: request.get<string>('status'),
-        club: positiveInt(request.get('club')),
-        query: textQuery(request.get('q')),
+        type,
+        status,
+        club,
+        query,
+        matchedIds,
       }, readPageParams(request, { defaultLimit: 60, maxLimit: 200 }))
-      return response.json({ success: true, events, meta })
+      return response.json({ success: true, events, meta: engine ? { ...meta, engine } : meta })
     }
     catch (error) {
       console.error('[events] index failed:', error)

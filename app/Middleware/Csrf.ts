@@ -55,6 +55,7 @@ const framework = await import(frameworkCsrfPath()) as FrameworkModule
 // token with `csrfCookieToken` before rendering a page.
 export const CSRF_COOKIE_NAME = framework.CSRF_COOKIE_NAME
 export const csrfCookieToken = framework.csrfCookieToken
+export const isSecureCsrfOrigin = framework.isSecureCsrfOrigin
 export const responseDeclaresShared = framework.responseDeclaresShared
 export const generateCsrfToken = framework.generateCsrfToken
 export const createCsrfCookie = framework.createCsrfCookie

@@ -4,32 +4,28 @@
 
 @section('content')
 <script server>
-  /*
-   * The service worker's fallback shell, not a destination. An indexed
-   * "You're offline" page is a genuinely bad search result for a real query,
-   * so this is the one page here that should never be indexed on its own.
-   */
   useSeoMeta({
-    title: 'Offline — Wildloop',
+    title: 'Offline - Wildloop',
     description: 'Wildloop is offline. Saved trails and routes are still available.',
     robots: 'noindex, nofollow',
   })
 </script>
 
 <script client>
-  useHead({ title: 'Offline — Wildloop' })
+  useHead({ title: 'Offline - Wildloop' })
 </script>
 
-<div class="mx-auto px-4 py-20 max-w-xl text-center">
-  <div class="flex items-center justify-center mx-auto mb-5 h-16 w-16 rounded-2xl bg-emerald-100 dark:bg-emerald-900/20">
-    <i class="i-lucide-map-pinned h-8 w-8 text-emerald-600" aria-hidden="true"></i>
+<div class="mx-auto max-w-xl px-4 py-24 text-center">
+  <div class="mx-auto mb-5 grid h-16 w-16 place-items-center rounded-2xl bg-emerald-50 text-emerald-600 dark:bg-emerald-500/15 dark:text-emerald-400">
+    <i class="i-lucide-map-pinned h-8 w-8" aria-hidden="true"></i>
   </div>
-  <h1 class="font-bold text-2xl dark:text-white">You're offline</h1>
-  <p class="mt-2 text-gray-500 dark:text-slate-400">Previously opened pages and downloaded trail routes remain available. Recorded runs stay safely on this device and upload when connectivity returns.</p>
-  <div class="flex gap-3 justify-center mt-6">
-    <StxLink to="/trails" class="px-5 py-2.5 font-semibold text-sm text-white bg-emerald-600 rounded-lg">Downloaded trails</StxLink>
-    <StxLink to="/record" class="px-5 py-2.5 font-semibold text-sm text-slate-700 dark:text-slate-200 border border-slate-300 dark:border-slate-600 rounded-lg">Recorder</StxLink>
+  <h1 class="font-display text-3xl font-bold tracking-[-0.03em] text-slate-900 dark:text-white">You are offline</h1>
+  <p class="mx-auto mt-3 max-w-[44ch] text-base leading-relaxed text-slate-600 dark:text-slate-400">
+    Previously opened pages and downloaded trail routes remain available. Recorded runs stay safely on this device and upload when connectivity returns.
+  </p>
+  <div class="mt-7 flex flex-wrap justify-center gap-3">
+    <StxLink to="/trails" class="btn-primary inline-flex items-center justify-center px-6 py-3 text-sm font-bold active:scale-[0.98]">Downloaded trails</StxLink>
+    <StxLink to="/record" class="inline-flex items-center justify-center rounded-full border border-slate-300 px-6 py-3 text-sm font-semibold text-slate-700 transition hover:border-emerald-500 hover:text-emerald-700 active:scale-[0.98] dark:border-slate-700 dark:text-slate-200 dark:hover:border-emerald-500 dark:hover:text-emerald-300">Open recorder</StxLink>
   </div>
 </div>
 @endsection
-

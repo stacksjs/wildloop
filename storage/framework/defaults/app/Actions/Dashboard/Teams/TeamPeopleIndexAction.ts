@@ -1,9 +1,9 @@
 import type { RequestInstance } from '@stacksjs/types'
 import { Action } from '@stacksjs/actions/runtime'
-import { db } from '@stacksjs/database/runtime'
+import { db, parseSqlDateTime, tableHasColumn } from '@stacksjs/database/runtime'
 import { response } from '@stacksjs/router'
 import { teamOperationalError } from '../../Teams/team-response'
-import { invitationStatus, parsePositiveId } from './team-records'
+import { invitationStatus, parsePositiveId, teamRecordTime } from './team-records'
 
 export default new Action({
   name: 'Dashboard Team People Index',
@@ -30,6 +30,15 @@ export default new Action({
     if (!team)
       return response.json({ message: 'Team not found.' }, 404)
 
+    // When each member last signed in (stacksjs/stacks#3606). The column comes
+    // from `buddy migrate`; an app that has not migrated since upgrading still
+    // lists its people, without it.
+    let hasLastLogin = false
+    try {
+      hasLastLogin = await tableHasColumn('users', 'last_login_at')
+    }
+    catch {}
+
     try {
       const [members, invitations] = await Promise.all([
         db
@@ -44,8 +53,10 @@ export default new Action({
             'team_members.created_at as created_at',
             'users.name as name',
             'users.email as email',
-          ])
+            ...(hasLastLogin ? ['users.last_login_at as last_login_at'] : []),
+          ] as any)
           .orderBy('users.name', 'asc')
+          .limit(1000)
           .execute(),
         db
           .selectFrom('team_invitations')
@@ -61,6 +72,7 @@ export default new Action({
             'created_at',
           ])
           .orderBy('created_at', 'desc')
+          .limit(500)
           .execute(),
       ])
 
@@ -76,7 +88,8 @@ export default new Action({
           email: String(member.email || ''),
           role: String(member.role || 'member'),
           status: String(member.status || 'active'),
-          joinedAt: member.created_at ? String(member.created_at) : null,
+          joinedAt: teamRecordTime(member.created_at),
+          lastActiveAt: parseSqlDateTime(member.last_login_at)?.toISOString() ?? null,
         })),
         invitations: invitations.map((invitation: any) => ({
           id: Number(invitation.id),
@@ -84,8 +97,8 @@ export default new Action({
           role: String(invitation.role || 'member'),
           status: invitationStatus(invitation.status, invitation.expires_at),
           deliveryStatus: String(invitation.delivery_status || 'pending'),
-          expiresAt: String(invitation.expires_at),
-          createdAt: invitation.created_at ? String(invitation.created_at) : null,
+          expiresAt: teamRecordTime(invitation.expires_at),
+          createdAt: teamRecordTime(invitation.created_at),
         })),
       }
     }

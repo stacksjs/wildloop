@@ -21,6 +21,12 @@ export interface ModelFieldDisplay {
   currencyColumn?: string
   /** For `duration`: what the stored number counts. Milliseconds unless said. */
   unit?: 'ms' | 's'
+  /**
+   * For `badge`: the colour of each of a column's words, shown as written.
+   * The server sends it for a column it derives (the two-factor status of an
+   * account), whose words are not the status words the dashboard knows.
+   */
+  tones?: Record<string, ModelBadgeTone>
 }
 
 /** What a status-like word says: settled, ended, under way, or neither. */
@@ -132,16 +138,22 @@ function titleCase(words: string): string {
   return words.replace(/[_-]+/g, ' ').replace(/\b[a-z]/g, letter => letter.toUpperCase())
 }
 
-/** A web or mail address a link may lead to. Nothing else: never `javascript:`. */
+/** A web, mail, or single-slash relative upload address a link may lead to. Never `javascript:`. */
 function linkTarget(text: string): string {
   if (/^https?:\/\/\S+$/i.test(text) || /^mailto:\S+@\S+$/i.test(text))
+    return text
+  if (/^\/(?!\/|\\)\S+$/.test(text) && !text.includes('\\'))
     return text
   return /^[^\s@/]+@[^\s@/]+\.[^\s@/]+$/.test(text) ? `mailto:${text}` : ''
 }
 
 /** A web address or a path on this site an image may be drawn from. */
 function imageSource(text: string): string {
-  return /^https?:\/\/\S+$/i.test(text) || /^\/(?!\/)\S*$/.test(text) ? text : ''
+  if (/^https?:\/\/\S+$/i.test(text))
+    return text
+  if (/^\/(?!\/|\\)\S*$/.test(text) && !text.includes('\\'))
+    return text
+  return ''
 }
 
 /**
@@ -175,15 +187,17 @@ export function modelFormattedValue(value: unknown, display: ModelFieldDisplay, 
       return Number.isFinite(amount) ? { kind: 'text', text: modelDuration(amount, display.unit) } : plain
     case 'date':
     case 'datetime': {
-      // A number is a unix time, in seconds unless it is too large to be.
-      const at = typeof value === 'number' ? new Date(value < 1e12 ? value * 1000 : value) : parseDashboardDate(value)
-      if (Number.isNaN(at.getTime()))
+      // parseDashboardDate handles both seconds and milliseconds (including negative pre-1970 ms).
+      const at = parseDashboardDate(value)
+      if (!at || Number.isNaN(at.getTime()))
         return plain
       const options: Intl.DateTimeFormatOptions = display.format === 'date' ? { dateStyle: 'medium' } : { dateStyle: 'medium', timeStyle: 'short' }
       return { kind: 'text', text: new Intl.DateTimeFormat(undefined, options).format(at) }
     }
-    case 'badge':
-      return { kind: 'badge', text: titleCase(stored), tone: modelBadgeTone(stored) }
+    case 'badge': {
+      const tone = display.tones && Object.hasOwn(display.tones, stored) ? display.tones[stored] : undefined
+      return tone ? { kind: 'badge', text: stored, tone } : { kind: 'badge', text: titleCase(stored), tone: modelBadgeTone(stored) }
+    }
     case 'link': {
       const href = linkTarget(stored.trim())
       // Without the scheme: it is the same on every row and says nothing.

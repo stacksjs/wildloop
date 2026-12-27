@@ -2,8 +2,10 @@ import { Action } from '@stacksjs/actions'
 import { Auth } from '@stacksjs/auth'
 import { response } from '@stacksjs/router'
 import Review from '../../Models/Review'
+import Trail from '../../Models/Trail'
 import { positiveInt } from '../../../resources/functions/validate'
 import { invalidateTrailReviews } from '../../Support/reviewCache'
+import { syncTrailToSearchhq } from '../../Support/searchhq'
 import { rebuildTrailReviewRating } from '../../Support/trailReviewRating'
 
 /** One review per person per trail: the session identifies the review to remove. */
@@ -25,6 +27,12 @@ export default new Action({
       await Review.where('id', '=', review.id).where('user_id', '=', user.id).delete()
       invalidateTrailReviews(trailId)
       const trail = await rebuildTrailReviewRating(trailId)
+      try {
+        const row = await Trail.find(trailId)
+        if (row)
+          syncTrailToSearchhq({ ...row, rating: trail.rating, review_count: trail.reviewCount })
+      }
+      catch {}
       return response.json({ success: true, deleted: review.id, trail })
     }
     catch (error) {

@@ -17,7 +17,7 @@ export default new Action({
 
   async handle(request) {
     const apple = config.auth?.social?.apple
-    if (!apple?.configured) {
+    if (!apple?.clientId || !apple?.teamId || !apple?.keyId || !apple?.privateKey) {
       // The buttons are hidden in this state, so reaching here means a stale
       // page or a hand-typed URL. Nothing the visitor can do about it.
       return response.json({ success: false, error: 'Signing in with Apple is not available.' }, 503)

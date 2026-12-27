@@ -16,6 +16,7 @@ import { db } from '@stacksjs/orm'
 import { clubMembershipSql, clubWeekStragglersSql, clubWeekTotalsSql, tallyWeeks, weekCutoff } from '../../Support/clubWeeklyStats'
 import { placeOfText } from '../../Support/placeText'
 import { matchesText, textQuery } from '../../Support/textQuery'
+import { searchClubsWithSearchhq } from '../../Support/unifiedSearch'
 
 export default new Action({
   name: 'Club Index',
@@ -28,7 +29,25 @@ export default new Action({
       const sessionUser = (await Auth.user().catch(() => null))?.id ?? null
 
       const query = textQuery(request.get('q'))
-      const clubs = ((await Club.all()) ?? []).filter((c: any) => matchesText(query, c.name, c.location))
+      let clubs: any[]
+      let engine: 'searchhq' | undefined
+      if (query) {
+        const shq = await searchClubsWithSearchhq(query, { limit: 200, offset: 0 })
+        if (shq !== null) {
+          engine = 'searchhq'
+          if (shq.ids.length === 0)
+            return response.json({ success: true, clubs: [], meta: { ...paginate([], readPageParams(request, { defaultLimit: 200, maxLimit: 200 })).meta, engine } })
+          const found = ((await Club.whereIn('id', shq.ids).get()) ?? []) as any[]
+          const byId = new Map(found.map(c => [Number(c.id), c]))
+          clubs = shq.ids.map(id => byId.get(id)).filter(Boolean)
+        }
+        else {
+          clubs = ((await Club.all()) ?? []).filter((c: any) => matchesText(query, c.name, c.location))
+        }
+      }
+      else {
+        clubs = (await Club.all()) ?? []
+      }
       // A search that matches nothing skips the activity totals below.
       if (query && clubs.length === 0)
         return response.json({ success: true, clubs: [], meta: paginate([], readPageParams(request, { defaultLimit: 200, maxLimit: 200 })).meta })
@@ -83,7 +102,7 @@ export default new Action({
       // Generous default - the clubs page has no load-more and expects the
       // full set; ?limit/?offset still paginate on demand (#978 review).
       const paged = paginate(result, readPageParams(request, { defaultLimit: 200, maxLimit: 200 }))
-      return response.json({ success: true, clubs: paged.items, meta: paged.meta })
+      return response.json({ success: true, clubs: paged.items, meta: engine ? { ...paged.meta, engine } : paged.meta })
     }
     catch (error) {
       console.error('[clubs] index failed:', error)

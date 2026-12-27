@@ -9,7 +9,14 @@ import { safeQuery } from '../../Support/safeQuery'
 // holding change so persisted ranks never go stale between requests, and
 // `buddy territory:ranks` covers cron/CLI.
 
-export async function recomputeTerritoryRanks(): Promise<{ updated: number, total: number }> {
+export interface RankedTerritoryEntry {
+  userId: number
+  weeklyRank: number
+  allTimeRank: number
+  totalAreaOwned: number
+}
+
+export async function recomputeTerritoryRanks(): Promise<{ updated: number, total: number, ranks: RankedTerritoryEntry[] }> {
   // Only the trailing 7-day window feeds weekly_rank; filter in SQL with an
   // 8-day floor to tolerate both `YYYY-MM-DD HH:MM:SS` and ISO `T` timestamps.
   const since = new Date(Date.now() - 8 * 86_400_000).toISOString().slice(0, 10)
@@ -23,7 +30,7 @@ export async function recomputeTerritoryRanks(): Promise<{ updated: number, tota
       .get(), []),
   ])
   if (!stats.length)
-    return { updated: 0, total: 0 }
+    return { updated: 0, total: 0, ranks: [] }
 
   const assignments = computeTerritoryRankAssignments(stats, gainEvents)
   const statsById = new Map(stats.map((s: any) => [s.id, s]))
@@ -39,7 +46,17 @@ export async function recomputeTerritoryRanks(): Promise<{ updated: number, tota
     })
     updated++
   }
-  return { updated, total: assignments.length }
+
+  const ranks = assignments
+    .map(a => ({
+      userId: a.user_id,
+      weeklyRank: a.weekly_rank,
+      allTimeRank: a.all_time_rank,
+      totalAreaOwned: Number(statsById.get(a.id)?.total_area_owned) || 0,
+    }))
+    .sort((a, b) => a.allTimeRank - b.allTimeRank)
+
+  return { updated, total: assignments.length, ranks }
 }
 
 export default new Action({
@@ -49,18 +66,7 @@ export default new Action({
 
   async handle() {
     try {
-      const { updated, total } = await recomputeTerritoryRanks()
-
-      const stats = (await TerritoryStats.all()) ?? []
-      const ranks = stats
-        .map((s: any) => ({
-          userId: s.user_id,
-          weeklyRank: s.weekly_rank,
-          allTimeRank: s.all_time_rank,
-          totalAreaOwned: s.total_area_owned || 0,
-        }))
-        .sort((a: any, b: any) => a.allTimeRank - b.allTimeRank)
-
+      const { updated, total, ranks } = await recomputeTerritoryRanks()
       return response.json({ success: true, updated, total, ranks })
     }
     catch (error) {

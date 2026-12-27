@@ -1,4 +1,4 @@
-import type { BuddyBotConfig } from 'buddy-bot'
+import type { BuddyBotConfig } from '@stacksjs/types'
 
 export default {
   repository: {

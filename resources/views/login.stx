@@ -26,20 +26,20 @@
   const socialReady = googleReady || appleReady
 
   useSeoMeta({
-    title: 'Log In — Wildloop',
-    description: 'Log in to Wildloop to record runs, claim territory and follow the athletes and clubs you care about.',
+    title: 'Log In - Wildloop',
+    description: 'Log in to Wildloop to record runs, claim territory, and follow the athletes and clubs you care about.',
     canonical: 'https://wildloop.org/login',
     robots: 'index, follow, max-image-preview:large',
-    ogTitle: 'Log In — Wildloop',
-    ogDescription: 'Log in to Wildloop to record runs, claim territory and follow the athletes and clubs you care about.',
+    ogTitle: 'Log In - Wildloop',
+    ogDescription: 'Log in to Wildloop to record runs, claim territory, and follow the athletes and clubs you care about.',
     ogType: 'website',
     ogUrl: 'https://wildloop.org/login',
     ogImage: 'https://wildloop.org/images/social/og-default.jpg',
     ogSiteName: 'Wildloop',
     ogLocale: 'en_US',
     twitterCard: 'summary_large_image',
-    twitterTitle: 'Log In — Wildloop',
-    twitterDescription: 'Log in to Wildloop to record runs, claim territory and follow the athletes and clubs you care about.',
+    twitterTitle: 'Log In - Wildloop',
+    twitterDescription: 'Log in to Wildloop to record runs, claim territory, and follow the athletes and clubs you care about.',
     twitterImage: 'https://wildloop.org/images/social/og-default.jpg',
   })
 </script>
@@ -47,7 +47,7 @@
 <script client>
   import { completeAppleSignIn, completeGoogleSignIn, postAuthDestination, readyToken, redirectAfterAuth, signIn } from '../assets/scripts/auth'
 
-  useHead({ title: 'Log In — Wildloop' })
+  useHead({ title: 'Log In - Wildloop' })
 
   const email = state('')
   const password = state('')
@@ -146,130 +146,141 @@
   }
 </script>
 
-  <div class="flex items-center justify-center px-4 py-12 min-h-screen bg-gray-50 dark:bg-slate-900">
-    <div class="max-w-md w-full">
-      {{-- Login Form Card --}}
-      <div class="p-8 bg-white dark:bg-slate-800 border border-gray-100 rounded-2xl dark:border-slate-700 shadow-xl">
-        <div class="mb-8 text-center">
-          <StxLink to="/" class="inline-flex items-center mb-6 font-bold text-emerald-600 text-xl">
-            <BrandMark size="lg" /> Wildloop
-          </StxLink>
-          <h1 class="mb-2 font-bold text-3xl text-gray-900 dark:text-white">Welcome Back</h1>
-          <p class="text-gray-500 dark:text-slate-400">Sign in to continue your trail adventures</p>
-        </div>
+  <div class="grid min-h-[calc(100dvh-3.5rem)] bg-[#f4f6f3] lg:grid-cols-2 dark:bg-[#0b1411]">
+    <div class="relative hidden overflow-hidden bg-[#0c1a16] lg:flex lg:flex-col lg:justify-end lg:p-12">
+      <Image
+        src="/images/marketing/wildloop-ridge-runner.webp"
+        alt="Trail runner moving along an alpine ridge at dawn"
+        width="1440"
+        height="960"
+        sizes="50vw"
+        priority
+        class="absolute inset-0 h-full w-full object-cover opacity-85"
+      />
+      <div class="absolute inset-0 bg-gradient-to-t from-[#07110f]/90 via-[#07110f]/25 to-transparent" aria-hidden="true"></div>
+      <div class="relative z-10 max-w-md text-white">
+        <p class="font-display text-3xl font-bold leading-tight tracking-[-0.03em]">Back on the trail.</p>
+        <p class="mt-3 text-sm leading-relaxed text-emerald-50/80">Pick up your saved routes, defend your territory loops, and check who is out on course today.</p>
+      </div>
+    </div>
 
-        <div :if="error" role="alert" aria-live="assertive" class="flex gap-3 items-start mb-6 p-4 text-red-700 text-sm dark:text-red-300 bg-red-50 dark:bg-red-950/40 border border-red-200 rounded-xl dark:border-red-900"><i class="i-hugeicons-alert-circle h-5 w-5 shrink-0 mt-px" aria-hidden="true"></i><span>{{ error }}</span></div>
-        <div :if="success" role="status" aria-live="polite" class="flex gap-3 items-start mb-6 p-4 text-emerald-700 text-sm dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 rounded-xl dark:border-emerald-900"><i class="i-hugeicons-checkmark-circle-02 h-5 w-5 shrink-0 mt-px" aria-hidden="true"></i><span>{{ success }}</span></div>
-
-        {{-- Login Form --}}
-        <form @submit="handleLogin" class="space-y-5">
-          <div>
-            <label for="email" class="block mb-2 font-medium text-gray-700 text-sm dark:text-slate-300">Email</label>
-            <input
-              type="email"
-              id="email"
-              x-value="email"
-              @input="email.set($event.target.value)"
-              required
-              class="px-4 py-3 w-full text-gray-900 dark:text-white bg-white dark:bg-slate-700 border border-gray-200 rounded-xl dark:border-slate-600 focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500 transition"
-              placeholder="you@example.com"
-            />
+    <div class="flex items-center justify-center px-4 py-12 sm:px-6 lg:px-12">
+      <div class="w-full max-w-md">
+        <div class="rounded-3xl border border-slate-200/80 bg-white p-8 shadow-sm sm:p-9 dark:border-slate-800 dark:bg-[#13221d]">
+          <div class="mb-7 text-center lg:text-left">
+            <StxLink to="/" class="mb-5 inline-flex items-center gap-2 font-display text-lg font-bold text-slate-900 lg:hidden dark:text-white">
+              <BrandMark size="lg" /> Wildloop
+            </StxLink>
+            <h1 class="font-display text-3xl font-bold tracking-[-0.03em] text-slate-900 dark:text-white">Welcome back</h1>
+            <p class="mt-1.5 text-sm text-slate-500 dark:text-slate-400">Sign in to continue your trail adventures.</p>
           </div>
 
-          <div>
-            <label for="password" class="block mb-2 font-medium text-gray-700 text-sm dark:text-slate-300">Password</label>
-            <div class="relative">
+          <div :if="error" role="alert" aria-live="assertive" class="mb-6 flex items-start gap-3 rounded-2xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-700 dark:border-rose-900/60 dark:bg-rose-950/40 dark:text-rose-300"><i class="i-lucide-alert-circle mt-0.5 h-5 w-5 shrink-0" aria-hidden="true"></i><span>{{ error }}</span></div>
+          <div :if="success" role="status" aria-live="polite" class="mb-6 flex items-start gap-3 rounded-2xl border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-700 dark:border-emerald-900/60 dark:bg-emerald-950/40 dark:text-emerald-300"><i class="i-lucide-check-circle-2 mt-0.5 h-5 w-5 shrink-0" aria-hidden="true"></i><span>{{ success }}</span></div>
+
+          <form @submit="handleLogin" class="space-y-5">
+            <div>
+              <label for="email" class="mb-1.5 block text-sm font-medium text-slate-700 dark:text-slate-300">Email</label>
               <input
-                :type="showPassword() ? 'text' : 'password'"
-                id="password"
-                x-value="password"
-                @input="password.set($event.target.value)"
+                type="email"
+                id="email"
+                name="email"
+                autocomplete="email"
+                x-value="email"
+                @input="email.set($event.target.value)"
                 required
-                class="pr-12 px-4 py-3 w-full text-gray-900 dark:text-white bg-white dark:bg-slate-700 border border-gray-200 rounded-xl dark:border-slate-600 focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500 transition"
-                placeholder="Enter your password"
+                class="w-full rounded-xl border border-slate-200 bg-white px-4 py-3 text-slate-900 placeholder:text-slate-400 transition focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/30 dark:border-slate-700 dark:bg-slate-800/80 dark:text-white dark:placeholder:text-slate-500"
+                placeholder="you@example.com"
               />
-              <button type="button" @click="showPassword.set(!showPassword())" class="absolute right-3 top-1/2 text-gray-400 hover:text-gray-600 dark:hover:text-slate-300 -translate-y-1/2">
-                <Icon :if="!showPassword" name="eye" size="20" />
-                <Icon :if="showPassword" name="eye-off" size="20" />
-              </button>
+            </div>
+
+            <div>
+              <label for="password" class="mb-1.5 block text-sm font-medium text-slate-700 dark:text-slate-300">Password</label>
+              <div class="relative">
+                <input
+                  :type="showPassword() ? 'text' : 'password'"
+                  id="password"
+                  name="password"
+                  autocomplete="current-password"
+                  x-value="password"
+                  @input="password.set($event.target.value)"
+                  required
+                  class="w-full rounded-xl border border-slate-200 bg-white px-4 py-3 pr-12 text-slate-900 placeholder:text-slate-400 transition focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/30 dark:border-slate-700 dark:bg-slate-800/80 dark:text-white dark:placeholder:text-slate-500"
+                  placeholder="Enter your password"
+                />
+                <button type="button" aria-label="Toggle password visibility" @click="showPassword.set(!showPassword())" class="absolute right-3 top-1/2 -translate-y-1/2 rounded-lg p-1 text-slate-400 transition hover:text-slate-700 dark:hover:text-slate-200">
+                  <Icon :if="!showPassword" name="eye" size="20" />
+                  <Icon :if="showPassword" name="eye-off" size="20" />
+                </button>
+              </div>
+            </div>
+
+            <div class="flex items-center justify-between">
+              <label for="remember" class="flex items-center">
+                <input
+                  type="checkbox"
+                  id="remember"
+                  name="remember"
+                  x-checked="remember"
+                  @change="remember.set($event.target.checked)"
+                  class="h-4 w-4 rounded border-slate-300 text-emerald-600 focus:ring-emerald-500"
+                />
+                <span class="ml-2 text-sm text-slate-600 dark:text-slate-400">Remember me</span>
+              </label>
+              <StxLink to="/forgot-password" class="text-sm font-medium text-emerald-700 transition hover:text-emerald-800 dark:text-emerald-400 dark:hover:text-emerald-300">Forgot password?</StxLink>
+            </div>
+
+            <button
+              type="submit"
+              x-disabled="loading()"
+              class="btn-primary w-full px-5 py-3 text-sm font-bold active:scale-[0.98]"
+            >
+              <span :if="!loading">Sign in</span>
+              <span :if="loading" class="inline-flex items-center justify-center gap-2">
+                <i class="i-lucide-loader-2 h-4 w-4 animate-spin" aria-hidden="true"></i>
+                Signing in...
+              </span>
+            </button>
+          </form>
+
+          @if(socialReady)
+          <div class="relative my-7">
+            <div class="absolute inset-0 flex items-center">
+              <div class="w-full border-t border-slate-200 dark:border-slate-700"></div>
+            </div>
+            <div class="relative flex justify-center text-xs font-medium uppercase tracking-wider">
+              <span class="bg-white px-3 text-slate-400 dark:bg-[#13221d] dark:text-slate-500">Or continue with</span>
             </div>
           </div>
 
-          <div class="flex items-center justify-between">
-            <label for="remember" class="flex items-center">
-              <input
-                type="checkbox"
-                id="remember"
-                name="remember"
-                x-checked="remember"
-                @change="remember.set($event.target.checked)"
-                class="h-4 w-4 text-emerald-600 border-gray-300 rounded focus:ring-emerald-500"
-              />
-              <span class="ml-2 text-gray-600 text-sm dark:text-slate-400">Remember me</span>
-            </label>
-            <StxLink to="/forgot-password" class="font-medium text-emerald-600 text-sm hover:text-emerald-700">Forgot password?</StxLink>
-          </div>
-
-          <button
-            type="submit"
-            x-disabled="loading()"
-            class="btn-primary px-4 py-3 w-full"
-          >
-            <span :if="!loading">Sign In</span>
-            <span :if="loading" class="inline-flex items-center">
-              <svg class="-ml-1 mr-2 h-4 w-4 text-white animate-spin" fill="none" viewBox="0 0 24 24">
-                <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
-                <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+          <div class="flex gap-3">
+            @if(googleReady)
+            <a href="/api/auth/google/redirect" rel="nofollow" class="flex flex-1 items-center justify-center rounded-full border border-slate-200 px-4 py-2.5 text-sm font-semibold text-slate-700 transition hover:bg-slate-50 active:scale-[0.98] dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800">
+              <svg class="mr-2 h-4 w-4" viewBox="0 0 24 24" aria-hidden="true">
+                <path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"/>
+                <path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"/>
+                <path fill="#FBBC05" d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l2.85-2.22.81-.62z"/>
+                <path fill="#EA4335" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z"/>
               </svg>
-              Signing in...
-            </span>
-          </button>
-        </form>
-
-        @if(socialReady)
-        {{-- Divider --}}
-        <div class="relative my-8">
-          <div class="flex absolute inset-0 items-center">
-            <div class="w-full border-gray-200 border-t dark:border-slate-600"></div>
+              Google
+            </a>
+            @endif
+            @if(appleReady)
+            <a href="/api/auth/apple/redirect" rel="nofollow" class="flex flex-1 items-center justify-center rounded-full border border-slate-200 px-4 py-2.5 text-sm font-semibold text-slate-700 transition hover:bg-slate-50 active:scale-[0.98] dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800">
+              <svg class="mr-2 h-4 w-4" fill="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M17.05 12.54c-.02-2.3 1.88-3.4 1.96-3.46-1.07-1.56-2.73-1.78-3.32-1.8-1.42-.14-2.77.83-3.49.83-.72 0-1.83-.81-3.01-.79-1.55.02-2.98.9-3.78 2.29-1.61 2.8-.41 6.95 1.16 9.22.77 1.11 1.68 2.36 2.88 2.31 1.16-.05 1.6-.75 3-.75s1.79.75 3.02.72c1.25-.02 2.03-1.13 2.79-2.25.88-1.29 1.24-2.54 1.26-2.6-.03-.01-2.42-.93-2.44-3.69zM14.75 5.15c.64-.78 1.07-1.86.95-2.94-.92.04-2.03.61-2.69 1.38-.59.69-1.11 1.79-.97 2.85 1.02.08 2.07-.52 2.71-1.29z"/>
+              </svg>
+              Apple
+            </a>
+            @endif
           </div>
-          <div class="flex relative justify-center text-sm">
-            <span class="px-4 text-gray-500 dark:text-slate-400 bg-white dark:bg-slate-800">Or continue with</span>
-          </div>
-        </div>
-
-        {{-- Social Login. Each provider is a link, not a button: a plain
-             navigation to an endpoint that redirects, so it works before
-             hydration and a middle-click opens it the way a link should.
-             Each appears only when its credentials are configured, and the
-             row shares its width between whichever are there. --}}
-        <div class="flex gap-4">
-          @if(googleReady)
-          <a href="/api/auth/google/redirect" rel="nofollow" class="flex flex-1 items-center justify-center px-4 py-3 text-gray-700 dark:text-slate-300 hover:bg-gray-50 dark:hover:bg-slate-700 border border-gray-200 rounded-xl dark:border-slate-600 transition">
-            <svg class="mr-2 h-5 w-5" viewBox="0 0 24 24">
-              <path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"/>
-              <path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"/>
-              <path fill="#FBBC05" d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l2.85-2.22.81-.62z"/>
-              <path fill="#EA4335" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z"/>
-            </svg>
-            Google
-          </a>
           @endif
-          @if(appleReady)
-          <a href="/api/auth/apple/redirect" rel="nofollow" class="flex flex-1 items-center justify-center px-4 py-3 text-gray-700 dark:text-slate-300 hover:bg-gray-50 dark:hover:bg-slate-700 border border-gray-200 rounded-xl dark:border-slate-600 transition">
-            <svg class="mr-2 h-5 w-5" fill="currentColor" viewBox="0 0 24 24" aria-hidden="true">
-              <path d="M17.05 12.54c-.02-2.3 1.88-3.4 1.96-3.46-1.07-1.56-2.73-1.78-3.32-1.8-1.42-.14-2.77.83-3.49.83-.72 0-1.83-.81-3.01-.79-1.55.02-2.98.9-3.78 2.29-1.61 2.8-.41 6.95 1.16 9.22.77 1.11 1.68 2.36 2.88 2.31 1.16-.05 1.6-.75 3-.75s1.79.75 3.02.72c1.25-.02 2.03-1.13 2.79-2.25.88-1.29 1.24-2.54 1.26-2.6-.03-.01-2.42-.93-2.44-3.69zM14.75 5.15c.64-.78 1.07-1.86.95-2.94-.92.04-2.03.61-2.69 1.38-.59.69-1.11 1.79-.97 2.85 1.02.08 2.07-.52 2.71-1.29z"/>
-            </svg>
-            Apple
-          </a>
-          @endif
-        </div>
-        @endif
 
-        {{-- Sign Up Link --}}
-        <p class="mt-8 text-center text-gray-500 text-sm dark:text-slate-400">
-          Don't have an account?
-          <StxLink to="/register" class="font-semibold text-emerald-600 hover:text-emerald-700">Sign up for free</StxLink>
-        </p>
+          <p class="mt-7 text-center text-sm text-slate-500 dark:text-slate-400">
+            Don't have an account?
+            <StxLink to="/register" class="font-semibold text-emerald-700 hover:text-emerald-800 dark:text-emerald-400 dark:hover:text-emerald-300">Sign up</StxLink>
+          </p>
+        </div>
       </div>
     </div>
   </div>

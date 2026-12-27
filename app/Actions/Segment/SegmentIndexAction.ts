@@ -19,7 +19,7 @@ export default new Action({
   description: 'Segments on a trail, with their leaderboards',
   method: 'GET',
 
-  async handle(request: any) {
+  async handle(request) {
     const trailId = positiveInt(request.get('id'))
     if (trailId === null)
       return response.json({ success: false, error: 'Unknown trail' }, 404)

@@ -15,11 +15,10 @@
 // a router registration staying correct.
 
 import { Auth } from '@stacksjs/auth'
-import User from '../../Models/User'
-import { safeQuery } from '../../Support/safeQuery'
 import RouteEffort from '../../Models/RouteEffort'
 import User from '../../Models/User'
 import UserNotification from '../../Models/UserNotification'
+import { safeQuery } from '../../Support/safeQuery'
 
 import { evidenceIsSufficient, STYLE_LABELS } from '../../../resources/functions/route-records'
 import { isAdminUser, shapeEfforts } from '../../Support/routeEfforts'

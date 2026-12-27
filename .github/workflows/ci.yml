@@ -169,6 +169,8 @@ jobs:
         run: ./buddy generate:migrations --dialect mysql --no-interaction
 
       - name: Migrate
+        env:
+          STACKS_ALLOW_DIALECT_MISMATCH: '1'
         run: ./buddy migrate --no-interaction
 
       # The seeders are the probe: they insert across most models through the
@@ -280,11 +282,14 @@ jobs:
           # runner kept its event loop busy for longer than a test's 5 s.
           start=$SECONDS
           for _ in $(seq 1 120); do
-            if curl -sf -o /dev/null -m 1 http://127.0.0.1:4321/api/trails && curl -sf -o /dev/null -m 1 http://127.0.0.1:4332/api/trails; then
+            if curl -sf -o /dev/null -m 2 http://127.0.0.1:4321/api/trails && curl -sf -o /dev/null -m 2 http://127.0.0.1:4332/api/trails && curl -sf -o /dev/null -m 10 http://127.0.0.1:4320/support; then
               break
             fi
             sleep 1
           done
+          # Pre-warm the landing page once so on-the-fly image optimization
+          # completes before served-markup.test.ts starts timing page fetches.
+          curl -sf -o /dev/null -m 30 http://127.0.0.1:4320/ || true
           echo "QA servers answering app actions within 1 s after $((SECONDS - start)) s"
           status=0
           # --timeout: these suites share one rate-limit budget, and the

@@ -1,12 +1,13 @@
 import type { QueryBuilderDialect } from '@stacksjs/database/runtime'
 import { db, getDatabaseDialect } from '@stacksjs/database/runtime'
+import { escapeCsvCell } from '../dashboard-csv'
 import type { QueryReader } from '../Content/content-list'
 import { containsPattern, countOf, LIST_PAGE_SIZES, pageWithin, queryText } from '../Content/content-list'
 import type { CommerceProductRecord, CommerceProductSummary, ProductOption } from './commerce-product-records'
 import { normalizeCommerceProductRecord, normalizeManufacturerOption, normalizeProductOption } from './commerce-product-records'
 import { referencedIds } from './commerce-record'
 import type { CommerceSqlRunner } from './commerce-sql'
-import { asText, binder, idPlaceholders, isTrue, sqlRows } from './commerce-sql'
+import { asText, binder, idPlaceholders, isTrue, MAX_COMMERCE_EXPORT_ROWS, sqlRows } from './commerce-sql'
 
 /**
  * One page of products, searched, filtered, sorted and counted by the database,
@@ -236,25 +237,28 @@ export async function readProductsForExport(
   run: CommerceSqlRunner = db,
   dialect: QueryBuilderDialect = getDatabaseDialect(),
   batchSize: number = 500,
+  maxRows: number = MAX_COMMERCE_EXPORT_ROWS,
 ): Promise<CommerceProductRecord[]> {
   const { where, values } = productFilter(query, dialect)
   const records: CommerceProductRecord[] = []
-  for (let offset = 0; ; offset += batchSize) {
+  for (let offset = 0; records.length < maxRows; offset += batchSize) {
+    const take = Math.min(batchSize, maxRows - records.length)
     const batch = sqlRows(await run.unsafe(
-      `SELECT p.*${FROM}${where}${orderBy(query, dialect)} LIMIT ${batchSize} OFFSET ${offset}`,
+      `SELECT p.*${FROM}${where}${orderBy(query, dialect)} LIMIT ${take} OFFSET ${offset}`,
       values,
     ).execute())
     records.push(...await productRecordsFor(batch, run, dialect))
-    if (batch.length < batchSize)
+    if (batch.length < take)
       return records
   }
+  return records
 }
 
 const CSV_HEADER = ['Product ID', 'Name', 'Description', 'Price', 'Currency', 'Availability', 'Inventory', 'Preparation minutes', 'Category', 'Manufacturer', 'Allergens', 'Variants', 'Units', 'Reviews', 'Created at']
 
 /** The CSV "Export filtered" downloads: the page's columns, for every matching product. */
 export function productsCsv(records: CommerceProductRecord[], currency: string, minor: (amount: number, currency: string) => string): string {
-  const escape = (value: string): string => `"${value.replaceAll('"', '""')}"`
+  const escape = (value: string): string => escapeCsvCell(value, { alwaysQuote: true })
   const lines = records.map(record => [
     record.id,
     record.name,

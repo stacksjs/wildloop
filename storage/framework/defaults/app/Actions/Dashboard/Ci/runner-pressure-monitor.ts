@@ -93,7 +93,7 @@ async function loadAlertStates(): Promise<Map<string, RunnerAlertState>> {
   for (const r of rows ?? []) {
     map.set(r.org, {
       org: r.org,
-      alerting: Number(r.alerting) === 1,
+      alerting: Boolean(r.alerting),
       lastAlertedAt: r.last_alerted_at,
       lastClearedAt: r.last_cleared_at,
     })
@@ -109,7 +109,9 @@ async function upsertAlertState(org: string, alerting: boolean, nowIso: string):
   //
   // That portability covers the upsert, not the placeholder, which has
   // to be rendered per dialect (stacksjs/stacks#2846).
-  const { param } = sqlHelpers(getDatabaseDialect())
+  const dialect = sqlHelpers(getDatabaseDialect())
+  const { param } = dialect
+  const alertingValue = dialect.isPostgres ? alerting : (alerting ? 1 : 0)
   const existing = await db.unsafe(
     `SELECT org FROM ci_runner_alert_states WHERE org = ${param(1)} LIMIT 1`,
     [org],
@@ -117,7 +119,7 @@ async function upsertAlertState(org: string, alerting: boolean, nowIso: string):
 
   if (existing?.length) {
     const set: Record<string, unknown> = {
-      alerting: alerting ? 1 : 0,
+      alerting: alertingValue,
       updated_at: nowIso,
     }
     if (alerting) set.last_alerted_at = nowIso
@@ -127,7 +129,7 @@ async function upsertAlertState(org: string, alerting: boolean, nowIso: string):
   else {
     await db.insertInto('ci_runner_alert_states').values({
       org,
-      alerting: alerting ? 1 : 0,
+      alerting: alertingValue,
       last_alerted_at: alerting ? nowIso : null,
       last_cleared_at: alerting ? null : nowIso,
       updated_at: nowIso,
@@ -157,11 +159,17 @@ function buildPayload(action: PressureAction): { subject: string, body: string, 
   }
 }
 
+let pressureInFlight: Promise<void> | null = null
+let lastSampledAtMs = 0
+const MIN_SAMPLE_INTERVAL_MS = 30_000
+
 export async function runRunnerPressureMonitor(snapshot: DashboardData): Promise<void> {
   const ci = dashboardConfig?.ci
   const alerts = ci?.alerts
   if (!alerts?.enabled || !snapshot.runners || Object.keys(snapshot.runners).length === 0)
     return
+  if (pressureInFlight)
+    return pressureInFlight
 
   const queuedThreshold = alerts.queuedThreshold ?? 8
   const windowMinutes = alerts.windowMinutes ?? 10
@@ -170,62 +178,72 @@ export async function runRunnerPressureMonitor(snapshot: DashboardData): Promise
   const recipients = alerts.recipients ?? []
 
   const nowMs = Date.now()
+  if (nowMs - lastSampledAtMs < MIN_SAMPLE_INTERVAL_MS)
+    return
   const nowIso = new Date(nowMs).toISOString()
 
-  try {
-    // Step 1+2: append the new sample, prune old.
-    await appendSamples(snapshot, nowIso)
-    await pruneOldSamples(retentionHours, nowMs)
+  pressureInFlight = (async () => {
+    try {
+      lastSampledAtMs = nowMs
+      // Step 1+2: append the new sample, prune old.
+      await appendSamples(snapshot, nowIso)
+      await pruneOldSamples(retentionHours, nowMs)
 
-    // Step 3+4: load window + alert states.
-    const [windowSamples, states] = await Promise.all([
-      loadWindowSamples(windowMinutes, nowMs),
-      loadAlertStates(),
-    ])
+      // Step 3+4: load window + alert states.
+      const [windowSamples, states] = await Promise.all([
+        loadWindowSamples(windowMinutes, nowMs),
+        loadAlertStates(),
+      ])
 
-    // Step 5: detect.
-    const actions = detectRunnerPressure(windowSamples, states, {
-      queuedThreshold,
-      windowMinutes,
-      now: nowMs,
-    })
+      // Step 5: detect.
+      const actions = detectRunnerPressure(windowSamples, states, {
+        queuedThreshold,
+        windowMinutes,
+        now: nowMs,
+      })
 
-    // Step 6: act on each transition.
-    for (const a of actions) {
-      // State write first so the next refresh has the right baseline
-      // even if the notification fan-out throws.
-      await upsertAlertState(a.org, a.action === 'fire', nowIso)
+      // Step 6: act on each transition.
+      for (const a of actions) {
+        // State write first so the next refresh has the right baseline
+        // even if the notification fan-out throws.
+        await upsertAlertState(a.org, a.action === 'fire', nowIso)
 
-      if (a.action !== 'fire')
-        continue
+        if (a.action !== 'fire')
+          continue
 
-      const payload = buildPayload(a)
-      const broadcastChannels = channels.filter(c => c === 'chat')
-      const recipientChannels = channels.filter(c => c !== 'chat')
+        const payload = buildPayload(a)
+        const broadcastChannels = channels.filter(c => c === 'chat')
+        const recipientChannels = channels.filter(c => c !== 'chat')
 
-      if (broadcastChannels.length > 0) {
-        try {
-          await notify({}, payload, broadcastChannels, { ignorePreferences: true })
-        }
-        catch (err) {
-          console.warn('[runner-pressure-monitor] chat broadcast failed:', err)
-        }
-      }
-      if (recipientChannels.length > 0 && recipients.length > 0) {
-        for (const r of recipients) {
+        if (broadcastChannels.length > 0) {
           try {
-            await notify(r, payload, recipientChannels, { ignorePreferences: true })
+            await notify({}, payload, broadcastChannels, { ignorePreferences: true })
           }
           catch (err) {
-            console.warn('[runner-pressure-monitor] notify failed:', err)
+            console.warn('[runner-pressure-monitor] chat broadcast failed:', err)
+          }
+        }
+        if (recipientChannels.length > 0 && recipients.length > 0) {
+          for (const r of recipients) {
+            try {
+              await notify(r, payload, recipientChannels, { ignorePreferences: true })
+            }
+            catch (err) {
+              console.warn('[runner-pressure-monitor] notify failed:', err)
+            }
           }
         }
       }
     }
-  }
-  catch (err) {
-    console.warn('[runner-pressure-monitor] cycle failed:', err)
-  }
+    catch (err) {
+      console.warn('[runner-pressure-monitor] cycle failed:', err)
+    }
+    finally {
+      pressureInFlight = null
+    }
+  })()
+
+  return pressureInFlight
 }
 
 /**

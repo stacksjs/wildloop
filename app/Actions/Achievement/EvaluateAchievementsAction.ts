@@ -14,13 +14,14 @@
 // eslint-disable-next-line pickier/no-unused-vars -- false positive: userId is used throughout the body
 import { Auth } from '@stacksjs/auth'
 import Activity from '../../Models/Activity'
+import { cachedAchievements } from '../../Support/achievementCache'
 import { safeQuery } from '../../Support/safeQuery'
 
 export async function evaluateAchievementsForUser(userId: number): Promise<{
   evaluated: number
   unlocked: Array<{ id: number, name: string }>
 }> {
-  const definitions = (await Achievement.all()) ?? []
+  const definitions = await cachedAchievements()
   if (!definitions.length)
     return { evaluated: 0, unlocked: [] }
 

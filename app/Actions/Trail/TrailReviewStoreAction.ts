@@ -14,6 +14,7 @@ import { db } from '@stacksjs/orm'
 import { isReviewDifficulty, REVIEW_DIFFICULTIES } from '../../Support/reviewDifficulty'
 import { trailPhotoUrl } from '../../Support/trailPhotoPayload'
 import { invalidateTrailReviews } from '../../Support/reviewCache'
+import { syncTrailToSearchhq } from '../../Support/searchhq'
 import { rebuildTrailReviewRating } from '../../Support/trailReviewRating'
 import { conditionReportedAt, VISIT_DATE_MESSAGE, visitDateProblem } from '../../Support/reviewConditions'
 
@@ -169,6 +170,7 @@ export default new Action({
       invalidateTrailReviews(trailId)
 
       const aggregate = await rebuildTrailReviewRating(trailId)
+      syncTrailToSearchhq({ ...trail, rating: aggregate.rating, review_count: aggregate.reviewCount })
 
       const savedReview = await Review.find(reviewId)
       const user = await User.find(userId)

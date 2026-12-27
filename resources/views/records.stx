@@ -13,11 +13,11 @@
    * page's own scope and not into a module it imports.
    */
   useSeoMeta({
-    title: 'Trail Records — Wildloop',
+    title: 'Trail Records - Wildloop',
     description: 'Fastest known times on trails across the catalog: current records, recent claims, and how each one was verified.',
     canonical: 'https://wildloop.org/records',
     robots: 'index, follow, max-image-preview:large',
-    ogTitle: 'Trail Records — Wildloop',
+    ogTitle: 'Trail Records - Wildloop',
     ogDescription: 'Fastest known times on trails across the catalog: current records, recent claims, and how each one was verified.',
     ogType: 'website',
     ogUrl: 'https://wildloop.org/records',
@@ -25,7 +25,7 @@
     ogSiteName: 'Wildloop',
     ogLocale: 'en_US',
     twitterCard: 'summary_large_image',
-    twitterTitle: 'Trail Records — Wildloop',
+    twitterTitle: 'Trail Records - Wildloop',
     twitterDescription: 'Fastest known times on trails across the catalog: current records, recent claims, and how each one was verified.',
     twitterImage: 'https://wildloop.org/images/social/og-default.jpg',
   })
@@ -35,7 +35,7 @@
   import { useRecordsFeed, CATEGORY_LABELS, STATUS_LABELS, STYLE_LABELS } from '../composables/useRouteRecords'
   import { MIN_RECORD_DISTANCE_MI, MIN_RECORD_ELEVATION_FT } from '../functions/route-records'
 
-  useHead({ title: 'Trail Records — Wildloop' })
+  useHead({ title: 'Trail Records - Wildloop' })
 
   const {
     tab, records, tracking, loading, loadError,
@@ -112,8 +112,8 @@
           <Icon name="timer" size="14" />
           Fastest known times
         </p>
-        <h1 class="font-display text-3xl font-bold tracking-[-0.03em] sm:text-4xl dark:text-white">Records</h1>
-        <p class="mt-1.5 max-w-[56ch] text-sm leading-relaxed text-gray-500 dark:text-slate-400">
+        <h1 class="font-display text-3xl font-bold tracking-[-0.03em] text-slate-900 sm:text-4xl dark:text-white">Records</h1>
+        <p class="mt-1.5 max-w-[56ch] text-sm leading-relaxed text-slate-600 dark:text-slate-400">
           The fastest known times on Wildloop's routes. Every time is filed under the style it was run in, verified against its GPS trace, and ranked on elapsed time from the trailhead.
         </p>
       </div>

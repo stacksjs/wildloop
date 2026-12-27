@@ -296,10 +296,57 @@ export const WHOLE_AT_LEAST_SQL = {
   elevation: '(elevation >= ? OR id IN (SELECT trail_id FROM trail_totals WHERE trail_totals.elevation >= ?))',
 } as const
 
+export const WHOLE_AT_LEAST_BY_COUNTRY_SQL = {
+  distance: '(distance >= ? OR id IN (SELECT trail_id FROM trail_totals WHERE trail_totals.country = ? AND trail_totals.distance >= ?))',
+  elevation: '(elevation >= ? OR id IN (SELECT trail_id FROM trail_totals WHERE trail_totals.country = ? AND trail_totals.elevation >= ?))',
+} as const
+
 export const WHOLE_AT_MOST_SQL = {
   distance: 'distance <= ? AND id NOT IN (SELECT trail_id FROM trail_totals WHERE trail_totals.distance > ?)',
   elevation: 'elevation <= ? AND id NOT IN (SELECT trail_id FROM trail_totals WHERE trail_totals.elevation > ?)',
 } as const
+
+export const WHOLE_AT_MOST_BY_COUNTRY_SQL = {
+  distance: 'distance <= ? AND id NOT IN (SELECT trail_id FROM trail_totals WHERE trail_totals.country = ? AND trail_totals.distance > ?)',
+  elevation: 'elevation <= ? AND id NOT IN (SELECT trail_id FROM trail_totals WHERE trail_totals.country = ? AND trail_totals.elevation > ?)',
+} as const
+
+/**
+ * Correlated primary-key whole-trail predicates for ordered page queries.
+ *
+ * When a list walks a browse/rating/popular/name index with `LIMIT N`, an `OR`
+ * predicate over `trail_totals` tempts SQLite into `MULTI-INDEX OR` +
+ * `USE TEMP B-TREE FOR ORDER BY` over all matching rows (11.9 s for US easy).
+ * Evaluating the whole-trail value via one primary-key lookup per candidate
+ * row keeps SQLite walking the order index and stopping as soon as N matches
+ * are found (< 5–50 ms).
+ */
+export const WHOLE_DIFFICULTY_ORDER_SQL = 'COALESCE((SELECT tt.difficulty FROM trail_totals tt WHERE tt.trail_id = trails.id), trails.difficulty) = ?'
+
+export const WHOLE_AT_LEAST_ORDER_SQL = {
+  distance: 'COALESCE((SELECT tt.distance FROM trail_totals tt WHERE tt.trail_id = trails.id), trails.distance) >= ?',
+  elevation: 'COALESCE((SELECT tt.elevation FROM trail_totals tt WHERE tt.trail_id = trails.id), trails.elevation) >= ?',
+} as const
+
+export const WHOLE_AT_MOST_ORDER_SQL = {
+  distance: 'COALESCE((SELECT tt.distance FROM trail_totals tt WHERE tt.trail_id = trails.id), trails.distance) <= ?',
+  elevation: 'COALESCE((SELECT tt.elevation FROM trail_totals tt WHERE tt.trail_id = trails.id), trails.elevation) <= ?',
+} as const
+
+/**
+ * Exact listed count for a single country + difficulty without `MULTI-INDEX OR`.
+ *
+ * Counts matching rows via `trails_country_difficulty_index`, adds folded
+ * trails upgraded into `difficulty` via `trail_totals_country_difficulty_index`,
+ * and subtracts folded trails graded out of `difficulty`.
+ */
+export const COUNT_WHOLE_DIFFICULTY_BY_COUNTRY_SQL = `
+  SELECT
+    (SELECT COUNT(*) FROM trails WHERE country = ? AND difficulty = ? AND id NOT IN (SELECT trail_id FROM trail_parts))
+    + (SELECT COUNT(*) FROM trail_totals WHERE country = ? AND difficulty = ? AND trail_id NOT IN (SELECT trail_id FROM trail_parts) AND trail_id NOT IN (SELECT id FROM trails WHERE country = ? AND difficulty = ?) AND trail_id IN (SELECT id FROM trails WHERE country = ?))
+    - (SELECT COUNT(*) FROM trail_totals WHERE country = ? AND difficulty <> ? AND trail_id NOT IN (SELECT trail_id FROM trail_parts) AND trail_id IN (SELECT id FROM trails WHERE country = ? AND difficulty = ?))
+  AS n
+`.trim()
 
 /**
  * The catalog filters on difficulty on the whole trail too.
@@ -310,6 +357,14 @@ export const WHOLE_AT_MOST_SQL = {
  * never a grade per row. Takes the grade three times.
  */
 export const WHOLE_DIFFICULTY_SQL = '(id IN (SELECT trail_id FROM trail_totals WHERE trail_totals.difficulty = ?) OR (difficulty = ? AND id NOT IN (SELECT trail_id FROM trail_totals WHERE trail_totals.difficulty <> ?)))'
+
+/**
+ * Country-scoped variant of `WHOLE_DIFFICULTY_SQL` using
+ * `trail_totals_country_difficulty_index (country, difficulty)`.
+ * Takes `(country, difficulty, difficulty, country, difficulty)` so SQLite
+ * never probes trail rows from other countries during a country-scoped filter.
+ */
+export const WHOLE_DIFFICULTY_BY_COUNTRY_SQL = '(id IN (SELECT trail_id FROM trail_totals WHERE trail_totals.country = ? AND trail_totals.difficulty = ?) OR (difficulty = ? AND id NOT IN (SELECT trail_id FROM trail_totals WHERE trail_totals.country = ? AND trail_totals.difficulty <> ?)))'
 
 /** Positive integer ids, once each, as the JSON `json_each` reads. */
 function idList(ids: Iterable<number>): string {

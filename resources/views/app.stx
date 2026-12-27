@@ -6,18 +6,13 @@
 <script server>
   import { qrBrandedMarkup } from '../functions/qr'
 
-  /*
-   * Page metadata. See athletes.stx for why this is a `<script server>` block
-   * and why `useSeoMeta` is the only head helper that reaches the document
-   * from a page.
-   */
   useSeoMeta({
-    title: 'Get the Wildloop App — Wildloop',
-    description: 'Install Wildloop from the web in two taps — no store account, no download queue. Live GPS, offline maps, background tracking and lap reporting on your home screen.',
+    title: 'Get the Wildloop App - Wildloop',
+    description: 'Install Wildloop from the web in two taps with no store account and no download queue. Live GPS, offline maps, background tracking, and lap reporting on your home screen.',
     canonical: 'https://wildloop.org/app',
     robots: 'index, follow, max-image-preview:large',
     ogTitle: 'Get the Wildloop App',
-    ogDescription: 'Install Wildloop from the web in two taps — no store account, no download queue. Live GPS, offline maps and background tracking.',
+    ogDescription: 'Install Wildloop from the web in two taps with no store account and no download queue. Live GPS, offline maps, and background tracking.',
     ogType: 'website',
     ogUrl: 'https://wildloop.org/app',
     ogImage: 'https://wildloop.org/images/social/og-default.jpg',
@@ -25,12 +20,10 @@
     ogLocale: 'en_US',
     twitterCard: 'summary_large_image',
     twitterTitle: 'Get the Wildloop App',
-    twitterDescription: 'Install Wildloop from the web in two taps. Live GPS, offline maps and background tracking.',
+    twitterDescription: 'Install Wildloop from the web in two taps. Live GPS, offline maps, and background tracking.',
     twitterImage: 'https://wildloop.org/images/social/og-default.jpg',
   })
 
-  // The address is fixed, so the code is built once at render time rather than
-  // shipped as an encoder the browser has to run.
   const installQr = qrBrandedMarkup('https://wildloop.org', { title: 'Scan to open wildloop.org' })
 </script>
 
@@ -38,277 +31,170 @@
   import { useAppInstall } from '../composables/useAppInstall'
   import { copyLink } from '../composables/useShareLink'
 
-  useHead({ title: 'Get the Wildloop App — Wildloop' })
+  useHead({ title: 'Get the Wildloop App - Wildloop' })
 
   const { canPrompt, installed, platform, outcome, promptInstall } = useAppInstall()
 
   const copied = state(false)
-
-  /** Back to "Copy" on its own, so the confirmation is not permanent. */
   const resetCopied = useTimeout(() => copied.set(false), 2000)
 
   async function copyAddress(): Promise<void> {
-    // `copyLink` is the house clipboard path: one place that knows what to do
-    // when a browser refuses, and it says so rather than failing silently.
     copied.set(await copyLink('https://wildloop.org'))
     resetCopied.start()
   }
 </script>
 
-  <div class="app-page">
-    <div class="mx-auto max-w-3xl px-4 py-16 sm:px-6 lg:px-8">
-      <p class="text-xs font-bold uppercase tracking-[0.16em] text-emerald-700 dark:text-emerald-400">Wildloop on your phone</p>
-      <h1 class="mt-4 font-display text-4xl font-bold leading-[1] tracking-[-0.04em] sm:text-5xl dark:text-white">
-        Install it in two taps.
-      </h1>
-      <p class="mt-5 max-w-[46ch] text-lg leading-relaxed text-slate-600 dark:text-slate-400">
-        Wildloop installs straight from the web — no store account, no download queue, and it updates itself.
-        You get live GPS, offline maps, background tracking, and lap reporting on the home screen.
-      </p>
-
-      {{-- The install control, or the honest reason there isn't one. --}}
-      <div class="mt-9">
-        <div :if="installed" class="inline-flex items-center gap-3 rounded-2xl bg-emerald-50 px-5 py-4 dark:bg-emerald-950/40">
-          <i class="i-lucide-circle-check h-6 w-6 text-emerald-600 dark:text-emerald-400" aria-hidden="true"></i>
-          <div>
-            <p class="font-bold text-emerald-800 dark:text-emerald-200">Wildloop is installed</p>
-            <p class="text-sm text-emerald-700/80 dark:text-emerald-300/80">Open it from your home screen to record with the screen off.</p>
-          </div>
-        </div>
-
-        <button
-          :if="!installed && canPrompt"
-          @click="promptInstall()"
-          class="btn-primary inline-flex items-center justify-center gap-2 px-8 py-4 text-base font-bold active:scale-[0.98]"
-        >
-          <i class="i-lucide-download h-5 w-5" aria-hidden="true"></i>
-          Install Wildloop
-        </button>
-
-        <p :if="outcome === 'dismissed'" class="mt-3 text-sm text-slate-500 dark:text-slate-400">
-          No problem — you can install any time from this page.
+<div class="bg-[#f4f6f3] text-[#102019] dark:bg-[#0b1411] dark:text-[#e8f0eb]">
+  <div class="mx-auto max-w-6xl px-4 py-14 sm:px-6 lg:px-8 lg:py-20">
+    {{-- Split visual hero --}}
+    <div class="grid gap-10 lg:grid-cols-[1.05fr_0.95fr] lg:items-center lg:gap-14">
+      <div>
+        <p class="text-xs font-bold uppercase tracking-[0.16em] text-emerald-700 dark:text-emerald-400">Wildloop on your phone</p>
+        <h1 class="mt-3 font-display text-4xl font-bold leading-[1.02] tracking-[-0.04em] text-slate-900 sm:text-5xl dark:text-white">
+          Install it in two taps.
+        </h1>
+        <p class="mt-5 max-w-[46ch] text-base leading-relaxed text-slate-600 sm:text-lg dark:text-slate-400">
+          Wildloop installs straight from the web with no store account and no download queue. Get live GPS recording, offline maps, background tracking, and lap reporting on your home screen.
         </p>
-      </div>
 
-      {{-- Platform instructions. iOS genuinely has no install API, so the
-           steps are the product rather than a fallback. --}}
-      <div class="mt-12 grid gap-4 sm:grid-cols-2">
-        <div class="install-card" x-class="platform === 'ios' ? 'install-card-active' : ''">
-          <div class="install-head">
-            <i class="i-lucide-apple h-5 w-5" aria-hidden="true"></i>
-            <h2>iPhone &amp; iPad</h2>
+        <div class="mt-8">
+          <div :if="installed" class="inline-flex items-center gap-3 rounded-2xl border border-emerald-200 bg-emerald-50 px-5 py-4 dark:border-emerald-800/60 dark:bg-emerald-950/40">
+            <i class="i-lucide-circle-check h-6 w-6 shrink-0 text-emerald-600 dark:text-emerald-400" aria-hidden="true"></i>
+            <div>
+              <p class="font-bold text-emerald-900 dark:text-emerald-200">Wildloop is installed</p>
+              <p class="text-sm text-emerald-800/80 dark:text-emerald-300/80">Open it from your home screen to record with the screen off.</p>
+            </div>
           </div>
-          <ol class="install-steps">
-            <li><b class="step-n">1</b><span>Open <strong>wildloop.org</strong> in Safari</span></li>
-            <li><b class="step-n">2</b><span>Tap <strong>Share</strong> <i class="i-lucide-share h-3.5 w-3.5 align-[-2px]" aria-hidden="true"></i> in the toolbar</span></li>
-            <li><b class="step-n">3</b><span>Choose <strong>Add to Home Screen</strong></span></li>
-          </ol>
-          <p class="install-note">Safari is the only browser on iOS that can install a web app — Chrome and Firefox on iPhone cannot.</p>
-        </div>
 
-        <div class="install-card" x-class="platform === 'android' ? 'install-card-active' : ''">
-          <div class="install-head">
-            <i class="i-lucide-smartphone h-5 w-5" aria-hidden="true"></i>
-            <h2>Android</h2>
-          </div>
-          <ol class="install-steps">
-            <li><b class="step-n">1</b><span>Open <strong>wildloop.org</strong> in Chrome</span></li>
-            <li><b class="step-n">2</b><span>Tap the <strong>⋮</strong> menu</span></li>
-            <li><b class="step-n">3</b><span>Choose <strong>Install app</strong></span></li>
-          </ol>
-          <p class="install-note">Chrome usually offers the install button on this page directly — use it if you see it.</p>
-        </div>
-      </div>
+          <button
+            :if="!installed && canPrompt"
+            @click="promptInstall()"
+            class="btn-primary inline-flex items-center justify-center gap-2 whitespace-nowrap px-8 py-4 text-base font-bold active:scale-[0.98]"
+          >
+            <i class="i-lucide-download h-5 w-5" aria-hidden="true"></i>
+            Install Wildloop
+          </button>
 
-      {{-- Getting from a desktop to a phone. The QR is the whole point of this
-           block: retyping a URL on a phone keyboard is the step people skip. --}}
-      <div class="mt-6 flex flex-col gap-6 rounded-2xl border border-slate-200 p-6 sm:flex-row sm:items-center dark:border-slate-700">
-        <div class="qr-frame" aria-hidden="false">{!! installQr !!}</div>
-        <div class="min-w-0">
-          <h2 class="font-bold dark:text-white">Point your camera at this</h2>
-          <p class="mt-1.5 text-sm leading-relaxed text-slate-600 dark:text-slate-400">
-            Wildloop earns its keep on the phone you take outside. Scan the code to open it there, then install it in two taps.
+          <p :if="outcome === 'dismissed'" class="mt-3 text-sm text-slate-500 dark:text-slate-400">
+            No problem. You can install any time from this page.
           </p>
-          <div class="mt-4 flex flex-wrap items-center gap-3">
-            <code class="rounded-lg bg-slate-100 px-4 py-2.5 font-mono text-sm dark:bg-slate-800 dark:text-slate-200">wildloop.org</code>
-            <button @click="copyAddress()" class="rounded-full border border-slate-300 px-4 py-2 text-sm font-semibold transition hover:bg-slate-50 dark:border-slate-600 dark:hover:bg-slate-800">
-              {{ copied ? 'Copied' : 'Copy address' }}
-            </button>
-          </div>
         </div>
       </div>
 
-      <div class="mt-14 border-t border-slate-200 pt-10 dark:border-slate-700">
-        <h2 class="font-display text-2xl font-bold tracking-[-0.03em] dark:text-white">What you get on the phone</h2>
-        <div class="mt-6 grid gap-6 sm:grid-cols-2">
-          <div class="feature">
-            <i class="i-lucide-navigation h-5 w-5" aria-hidden="true"></i>
-            <div>
-              <h3>Live GPS recording</h3>
-              <p>Distance, pace, and climb as you move — and the loop you close becomes territory.</p>
-            </div>
-          </div>
-          <div class="feature">
-            <i class="i-lucide-map-pinned h-5 w-5" aria-hidden="true"></i>
-            <div>
-              <h3>Offline maps</h3>
-              <p>Save a trail before you go and the map keeps working where the signal does not.</p>
-            </div>
-          </div>
-          <div class="feature">
-            <i class="i-lucide-timer h-5 w-5" aria-hidden="true"></i>
-            <div>
-              <h3>Lap reporting</h3>
-              <p>Bank a backyard yard with one tap. Queued offline and replayed when signal returns.</p>
-            </div>
-          </div>
-          <div class="feature">
-            <i class="i-lucide-heart-pulse h-5 w-5" aria-hidden="true"></i>
-            <div>
-              <h3>Watch and health sync</h3>
-              <p>Import FIT, GPX, and TCX activities with their health metrics intact.</p>
-            </div>
-          </div>
-        </div>
-      </div>
-
-      <div class="mt-12 rounded-2xl bg-slate-50 p-6 dark:bg-slate-800/60">
-        <h2 class="font-bold dark:text-white">Native App Store builds</h2>
-        <p class="mt-1.5 text-sm leading-relaxed text-slate-600 dark:text-slate-400">
-          Native iOS and Android builds are in progress. The installed web app already runs full screen with its own icon,
-          records in the background, and updates itself — so there is nothing to wait for.
-        </p>
+      <div class="overflow-hidden rounded-3xl border border-slate-200/80 bg-[#0d1c17] shadow-lg dark:border-slate-800">
+        <Image
+          src="/images/marketing/wildloop-phone-trail.webp"
+          alt="A runner holding a matte-black smartphone outdoors on a misty mountain trailhead with an emerald route loop on a dark contour map"
+          width="1152"
+          height="864"
+          sizes="(max-width: 1024px) 100vw, 45vw"
+          priority
+          class="aspect-[4/3] w-full object-cover"
+        />
       </div>
     </div>
+
+    {{-- Platform steps --}}
+    <div class="mt-14 grid gap-5 sm:grid-cols-2">
+      <div class="rounded-3xl border border-slate-200/80 bg-white p-6 shadow-sm transition sm:p-7 dark:border-slate-800 dark:bg-[#13221d]" x-class="platform === 'ios' ? 'ring-2 ring-emerald-500/50 border-emerald-500' : ''">
+        <div class="flex items-center gap-2.5 text-emerald-700 dark:text-emerald-400">
+          <i class="i-lucide-smartphone h-5 w-5" aria-hidden="true"></i>
+          <h2 class="font-display text-lg font-bold">iPhone &amp; iPad</h2>
+        </div>
+        <ol class="mt-5 space-y-3 text-sm leading-relaxed text-slate-700 dark:text-slate-300">
+          <li class="grid grid-cols-[1.5rem_1fr] items-baseline gap-3">
+            <span class="grid h-6 w-6 place-items-center rounded-full bg-emerald-100 text-xs font-bold text-emerald-800 dark:bg-emerald-500/20 dark:text-emerald-300">1</span>
+            <span>Open <strong class="font-semibold text-slate-900 dark:text-white">wildloop.org</strong> in Safari</span>
+          </li>
+          <li class="grid grid-cols-[1.5rem_1fr] items-baseline gap-3">
+            <span class="grid h-6 w-6 place-items-center rounded-full bg-emerald-100 text-xs font-bold text-emerald-800 dark:bg-emerald-500/20 dark:text-emerald-300">2</span>
+            <span>Tap <strong class="font-semibold text-slate-900 dark:text-white">Share</strong> <i class="i-lucide-share h-3.5 w-3.5 align-[-2px]" aria-hidden="true"></i> in the toolbar</span>
+          </li>
+          <li class="grid grid-cols-[1.5rem_1fr] items-baseline gap-3">
+            <span class="grid h-6 w-6 place-items-center rounded-full bg-emerald-100 text-xs font-bold text-emerald-800 dark:bg-emerald-500/20 dark:text-emerald-300">3</span>
+            <span>Choose <strong class="font-semibold text-slate-900 dark:text-white">Add to Home Screen</strong></span>
+          </li>
+        </ol>
+        <p class="mt-5 text-xs leading-relaxed text-slate-500 dark:text-slate-400">Safari is the only browser on iOS that can install a web app. Chrome and Firefox on iPhone cannot.</p>
+      </div>
+
+      <div class="rounded-3xl border border-slate-200/80 bg-white p-6 shadow-sm transition sm:p-7 dark:border-slate-800 dark:bg-[#13221d]" x-class="platform === 'android' ? 'ring-2 ring-emerald-500/50 border-emerald-500' : ''">
+        <div class="flex items-center gap-2.5 text-emerald-700 dark:text-emerald-400">
+          <i class="i-lucide-smartphone h-5 w-5" aria-hidden="true"></i>
+          <h2 class="font-display text-lg font-bold">Android</h2>
+        </div>
+        <ol class="mt-5 space-y-3 text-sm leading-relaxed text-slate-700 dark:text-slate-300">
+          <li class="grid grid-cols-[1.5rem_1fr] items-baseline gap-3">
+            <span class="grid h-6 w-6 place-items-center rounded-full bg-emerald-100 text-xs font-bold text-emerald-800 dark:bg-emerald-500/20 dark:text-emerald-300">1</span>
+            <span>Open <strong class="font-semibold text-slate-900 dark:text-white">wildloop.org</strong> in Chrome</span>
+          </li>
+          <li class="grid grid-cols-[1.5rem_1fr] items-baseline gap-3">
+            <span class="grid h-6 w-6 place-items-center rounded-full bg-emerald-100 text-xs font-bold text-emerald-800 dark:bg-emerald-500/20 dark:text-emerald-300">2</span>
+            <span>Tap the browser menu</span>
+          </li>
+          <li class="grid grid-cols-[1.5rem_1fr] items-baseline gap-3">
+            <span class="grid h-6 w-6 place-items-center rounded-full bg-emerald-100 text-xs font-bold text-emerald-800 dark:bg-emerald-500/20 dark:text-emerald-300">3</span>
+            <span>Choose <strong class="font-semibold text-slate-900 dark:text-white">Install app</strong></span>
+          </li>
+        </ol>
+        <p class="mt-5 text-xs leading-relaxed text-slate-500 dark:text-slate-400">Chrome usually offers the install button on this page directly. Use it whenever you see it.</p>
+      </div>
+    </div>
+
+    {{-- Desktop to phone QR handoff --}}
+    <div class="mt-6 flex flex-col gap-6 rounded-3xl border border-slate-200/80 bg-white p-6 shadow-sm sm:flex-row sm:items-center sm:p-7 dark:border-slate-800 dark:bg-[#13221d]">
+      <div class="qr-frame h-36 w-36 shrink-0 overflow-hidden rounded-2xl shadow-sm">{!! installQr !!}</div>
+      <div class="min-w-0">
+        <h2 class="font-display text-xl font-bold text-slate-900 dark:text-white">Point your camera at this</h2>
+        <p class="mt-1.5 max-w-[48ch] text-sm leading-relaxed text-slate-600 dark:text-slate-400">
+          Wildloop earns its keep on the phone you take outside. Scan the code to open it there, then add it to your home screen in two taps.
+        </p>
+        <div class="mt-4 flex flex-wrap items-center gap-3">
+          <code class="rounded-full bg-slate-100 px-4 py-2 font-mono text-sm text-slate-800 dark:bg-slate-800 dark:text-slate-200">wildloop.org</code>
+          <button @click="copyAddress()" class="rounded-full border border-slate-300 px-4 py-2 text-sm font-semibold text-slate-700 transition hover:border-emerald-500 hover:text-emerald-700 active:scale-[0.98] dark:border-slate-600 dark:text-slate-200 dark:hover:border-emerald-500 dark:hover:text-emerald-300">
+            {{ copied ? 'Copied' : 'Copy address' }}
+          </button>
+        </div>
+      </div>
+    </div>
+
+    {{-- Feature grid --}}
+    <div class="mt-16 border-t border-slate-900/10 pt-12 dark:border-white/10">
+      <h2 class="font-display text-2xl font-bold tracking-[-0.03em] text-slate-900 sm:text-3xl dark:text-white">What you get on the phone</h2>
+      <div class="mt-8 grid gap-6 sm:grid-cols-2 lg:grid-cols-4">
+        <div class="border-t border-slate-900/12 pt-4 dark:border-white/12">
+          <i class="i-lucide-navigation h-5 w-5 text-emerald-600 dark:text-emerald-400" aria-hidden="true"></i>
+          <h3 class="mt-3 text-base font-bold text-slate-900 dark:text-white">Live GPS recording</h3>
+          <p class="mt-1.5 text-sm leading-relaxed text-slate-600 dark:text-slate-400">Distance, pace, and climb as you move, and every closed loop claims territory.</p>
+        </div>
+        <div class="border-t border-slate-900/12 pt-4 dark:border-white/12">
+          <i class="i-lucide-map-pinned h-5 w-5 text-emerald-600 dark:text-emerald-400" aria-hidden="true"></i>
+          <h3 class="mt-3 text-base font-bold text-slate-900 dark:text-white">Offline maps</h3>
+          <p class="mt-1.5 text-sm leading-relaxed text-slate-600 dark:text-slate-400">Save a trail before you go and the map keeps working where service does not.</p>
+        </div>
+        <div class="border-t border-slate-900/12 pt-4 dark:border-white/12">
+          <i class="i-lucide-timer h-5 w-5 text-emerald-600 dark:text-emerald-400" aria-hidden="true"></i>
+          <h3 class="mt-3 text-base font-bold text-slate-900 dark:text-white">Lap reporting</h3>
+          <p class="mt-1.5 text-sm leading-relaxed text-slate-600 dark:text-slate-400">Bank a backyard yard in one tap. Queued offline and replayed when signal returns.</p>
+        </div>
+        <div class="border-t border-slate-900/12 pt-4 dark:border-white/12">
+          <i class="i-lucide-heart-pulse h-5 w-5 text-emerald-600 dark:text-emerald-400" aria-hidden="true"></i>
+          <h3 class="mt-3 text-base font-bold text-slate-900 dark:text-white">Watch and health sync</h3>
+          <p class="mt-1.5 text-sm leading-relaxed text-slate-600 dark:text-slate-400">Import FIT, GPX, and TCX activities with heart rate and elevation intact.</p>
+        </div>
+      </div>
+    </div>
+
+    <div class="mt-12 rounded-3xl border border-slate-200/80 bg-[#eaf0ec] p-6 sm:p-7 dark:border-slate-800 dark:bg-[#10201a]">
+      <h2 class="font-display text-lg font-bold text-slate-900 dark:text-white">Native App Store builds</h2>
+      <p class="mt-1.5 max-w-[65ch] text-sm leading-relaxed text-slate-600 dark:text-slate-400">
+        Native iOS and Android builds are in progress. The installed web app already runs full screen with its own icon, records in the background, and updates itself, so there is nothing to wait for.
+      </p>
+    </div>
   </div>
+</div>
 
 <style>
-  .app-page {
-    background: #f7f9f7;
-  }
-
-  .dark .app-page {
-    background: #0c1512;
-  }
-
-  .install-card {
-    padding: 1.5rem;
-    border: 1px solid color-mix(in srgb, currentColor 12%, transparent);
-    border-radius: 1.25rem;
-    background: #fff;
-  }
-
-  .dark .install-card {
-    background: #111e19;
-  }
-
-  /* The platform the reader is actually holding gets the emphasis. */
-  .install-card-active {
-    border-color: #10b981;
-    box-shadow: 0 0 0 3px rgb(16 185 129 / 12%);
-  }
-
-  .install-head {
-    display: flex;
-    gap: 0.6rem;
-    align-items: center;
-    color: #047857;
-  }
-
-  .dark .install-head {
-    color: #6ee7b7;
-  }
-
-  .install-head h2 {
-    font-size: 1rem;
-    font-weight: 700;
-  }
-
-  .install-steps {
-    margin-top: 1.1rem;
-    display: grid;
-    gap: 0.7rem;
-  }
-
-  .install-steps li {
-    display: grid;
-    grid-template-columns: 1.4rem 1fr;
-    gap: 0.7rem;
-    align-items: baseline;
-    font-size: 0.9rem;
-    line-height: 1.5;
-  }
-
-  /* The badge only. The step's words live in a sibling <span> so the grid
-     sees TWO items — with the text as loose nodes, `<strong>wildloop.org</strong>`
-     became its own grid item and wrapped onto the next row, one fragment per
-     line. */
-  .install-steps .step-n {
-    display: grid;
-    place-items: center;
-    width: 1.4rem;
-    height: 1.4rem;
-    color: #047857;
-    font-size: 0.7rem;
-    font-weight: 800;
-    background: rgb(16 185 129 / 14%);
-    border-radius: 9999px;
-  }
-
-  .dark .install-steps .step-n {
-    color: #6ee7b7;
-  }
-
-  .install-note {
-    margin-top: 1.1rem;
-    font-size: 0.78rem;
-    line-height: 1.55;
-    color: color-mix(in srgb, currentColor 58%, transparent);
-  }
-
-  /* The code carries its own white field and rounded plate, so this only
-     sizes it and lifts it off the page. */
-  .qr-frame {
-    flex: none;
-    width: 9.5rem;
-    height: 9.5rem;
-    border-radius: 1rem;
-    box-shadow: 0 6px 20px -10px rgb(9 20 16 / 40%);
-  }
-
-  .qr-frame svg {
-    display: block;
-    width: 100%;
-    height: 100%;
-  }
-
-  .feature {
-    display: flex;
-    gap: 0.85rem;
-    padding-top: 1rem;
-    border-top: 1px solid color-mix(in srgb, currentColor 14%, transparent);
-    color: inherit;
-  }
-
-  .feature > i {
-    flex: none;
-    color: #059669;
-  }
-
-  .dark .feature > i {
-    color: #6ee7b7;
-  }
-
-  .feature h3 {
-    font-size: 0.95rem;
-    font-weight: 700;
-  }
-
-  .feature p {
-    margin-top: 0.3rem;
-    font-size: 0.85rem;
-    line-height: 1.6;
-    color: color-mix(in srgb, currentColor 62%, transparent);
-  }
+  .qr-frame svg { display: block; width: 100%; height: 100%; }
 </style>
 @endsection

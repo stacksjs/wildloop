@@ -19,20 +19,20 @@
    * relative path is dropped and the link previews as a bare URL.
    */
   useSeoMeta({
-    title: 'Clubs — Wildloop',
-    description: 'Find a running or hiking crew near you, see what they covered this week, and join — or start the club you were looking for.',
+    title: 'Clubs - Wildloop',
+    description: 'Find a running or hiking crew near you, see what they covered this week, and join or start the club you were looking for.',
     canonical: 'https://wildloop.org/clubs',
     robots: 'index, follow, max-image-preview:large',
-    ogTitle: 'Clubs — Wildloop',
-    ogDescription: 'Find a running or hiking crew near you, see what they covered this week, and join — or start the club you were looking for.',
+    ogTitle: 'Clubs - Wildloop',
+    ogDescription: 'Find a running or hiking crew near you, see what they covered this week, and join or start the club you were looking for.',
     ogType: 'website',
     ogUrl: 'https://wildloop.org/clubs',
     ogImage: 'https://wildloop.org/images/social/og-clubs.jpg',
     ogSiteName: 'Wildloop',
     ogLocale: 'en_US',
     twitterCard: 'summary_large_image',
-    twitterTitle: 'Clubs — Wildloop',
-    twitterDescription: 'Find a running or hiking crew near you, see what they covered this week, and join — or start the club you were looking for.',
+    twitterTitle: 'Clubs - Wildloop',
+    twitterDescription: 'Find a running or hiking crew near you, see what they covered this week, and join or start the club you were looking for.',
     twitterImage: 'https://wildloop.org/images/social/og-clubs.jpg',
   })
 </script>
@@ -140,9 +140,9 @@
   <div class="mx-auto max-w-5xl px-4 pb-12 pt-6 sm:px-6 lg:px-8">
     <header class="mb-5 flex items-start justify-between gap-4">
       <div class="min-w-0">
-        <h1 class="font-display text-3xl font-bold tracking-tight text-slate-900 dark:text-white">Clubs</h1>
-        <p class="mt-1 max-w-[52ch] text-slate-600 dark:text-slate-400">
-          <span :if="filtered.length > 0">{{ filtered.length === 1 ? 'One crew' : filtered.length + ' crews' }} training together — join one, or start your own.</span>
+        <h1 class="font-display text-3xl font-bold tracking-[-0.03em] text-slate-900 sm:text-4xl dark:text-white">Clubs</h1>
+        <p class="mt-1.5 max-w-[52ch] text-slate-600 dark:text-slate-400">
+          <span :if="filtered.length > 0">{{ filtered.length === 1 ? 'One crew' : filtered.length + ' crews' }} training together. Join one, or start your own.</span>
           <span :if="filtered.length > 1 && nearHeading() !== ''" class="text-slate-500 dark:text-slate-400">{{ ' ' + nearHeading() }}</span>
           <span :if="filtered.length === 0">Find a crew to train with, or start your own.</span>
         </p>

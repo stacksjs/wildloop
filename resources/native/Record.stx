@@ -9,8 +9,8 @@ import { chooseNativeChoice, nativeChoiceLabel } from '../functions/native-choic
 import { nativeUi as ui } from '../functions/native-ui'
 import { nativeRecordingDuration, movingSeconds, recordingFigures, recordingPayload, recordingSamples, recordingStoppedAt, type NativeRecording } from '../functions/native-recording'
 const craft = (globalThis as typeof globalThis & {craft:NativeCraft}).craft
-{{-- One api for the screen: the keychain is read once, however many of
-     these paths run. --}}
+/* One api for the screen: the keychain is read once, however many of
+     these paths run. */
 const api = createNativeApi(craft)
 const KEY = 'wildloop-native-recording-v1'
 const recording = state<NativeRecording|null>(null)

@@ -46,6 +46,7 @@ const apple = (config as any).auth.social.apple as { clientId: string, teamId: s
 const realCredentials = { clientId: apple.clientId, teamId: apple.teamId, keyId: apple.keyId, privateKey: apple.privateKey }
 // The refresh token is sealed with APP_KEY, which CI does not set.
 const realAppKey = (config as any).app.key
+const realEnvAppKey = process.env.APP_KEY
 const TEST_APP_KEY = 'apple-callback-unit-test-key'
 
 /*
@@ -63,6 +64,9 @@ afterAll(() => {
   mock.module('@stacksjs/security', () => realSecurity)
   Object.assign(apple, realCredentials)
   ;(config as any).app.key = realAppKey
+  if (realEnvAppKey === undefined)
+    delete process.env.APP_KEY
+  else process.env.APP_KEY = realEnvAppKey
   ;(globalThis as any).response = realResponseHelper
   globalThis.fetch = realFetch
   if (realAppUrl === undefined)
@@ -195,6 +199,7 @@ const userWrites = () => queries.filter(q => q.text.includes('INSERT INTO users'
 beforeEach(() => {
   Object.assign(apple, { clientId: CLIENT_ID, teamId: 'TEAM123456', keyId: 'KEY1234567', privateKey: keyPem })
   ;(config as any).app.key = TEST_APP_KEY
+  process.env.APP_KEY = TEST_APP_KEY
   queries = []
   exchanges = []
   rows = {}
@@ -428,6 +433,7 @@ describe('what the sign-in keeps', () => {
     rows.identityUserId = 42
     tokenResponse = withRefresh(VERIFIED)
     ;(config as any).app.key = ''
+    delete process.env.APP_KEY
     const result = await callback({ cookie: issuedCookie() })
 
     expect(result.reason).toBeNull()

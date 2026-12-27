@@ -11,8 +11,9 @@
 
 import { Auth } from '@stacksjs/auth'
 import { db } from '@stacksjs/orm'
-import { isNameSearch, searchAthletes } from '../../Support/athleteSearch'
+import { idList, isNameSearch, searchAthletes, toAthlete } from '../../Support/athleteSearch'
 import { athletesLivingNear, readOrigin } from '../../Support/athletesNear'
+import { searchAthletesWithSearchhq } from '../../Support/unifiedSearch'
 
 export default new Action({
   name: 'User Search',
@@ -26,7 +27,53 @@ export default new Action({
     try {
       const viewerId = (await Auth.user().catch(() => null))?.id ?? null
       const blockedIds = await blockedUserIdsFor(viewerId)
+      const blockedSet = new Set<number>(blockedIds)
       const run = async (sql: string, params: unknown[] = []) => (await db.sql`${db.unsafe(sql, params)}`.execute() as any[]) ?? []
+      const page = readPageParams(request, { defaultLimit: 20, maxLimit: 50 })
+
+      // Name searches ask SearchHQ first (typo-tolerant, ranked by relevance
+      // and activity) and hydrate live counts from SQLite. Discover mode (no
+      // query) and offline fallbacks stay on SQLite.
+      if (isNameSearch(q)) {
+        const shq = await searchAthletesWithSearchhq(q, {
+          limit: page.limit + blockedSet.size,
+          offset: page.offset,
+        })
+        if (shq !== null) {
+          const visibleIds = shq.ids.filter(id => !blockedSet.has(id)).slice(0, page.limit)
+          const list = idList(visibleIds)
+          let athletes: ReturnType<typeof toAthlete>[] = []
+          if (list) {
+            const rows = await run(`
+              SELECT u.id AS id, u.name AS name, u.avatar AS avatar,
+                0 AS near_you,
+                (SELECT COUNT(*) FROM activities a WHERE a.user_id = u.id) AS activity_count,
+                COALESCE(f.followers, 0) AS follower_count,
+                COALESCE(ts.total_territories_owned, 0) AS territories_owned,
+                COALESCE(ts.total_area_owned, 0) AS total_area_owned
+              FROM users u
+              LEFT JOIN (SELECT following_id, COUNT(*) AS followers FROM follows GROUP BY following_id) f ON f.following_id = u.id
+              LEFT JOIN territory_stats ts ON ts.user_id = u.id
+              WHERE u.id IN (${list})
+            `.trim())
+            const byId = new Map(rows.map((row: any) => [Number(row.id), toAthlete(row)]))
+            athletes = visibleIds.map(id => byId.get(id)).filter((a): a is ReturnType<typeof toAthlete> => Boolean(a))
+          }
+          const total = Math.max(athletes.length, shq.total - (shq.ids.length - visibleIds.length))
+          return response.json({
+            success: true,
+            athletes,
+            meta: {
+              offset: page.offset,
+              limit: page.limit,
+              total,
+              hasMore: page.offset + athletes.length < total,
+              query: q,
+              engine: 'searchhq',
+            },
+          })
+        }
+      }
 
       // Discover mode can be asked from somewhere (`?lat=&lng=`, the same
       // coarse fix the catalog opens on). Athletes whose public profile town
@@ -42,7 +89,7 @@ export default new Action({
         text: q,
         blocked: blockedIds,
         near,
-        page: readPageParams(request, { defaultLimit: 20, maxLimit: 50 }),
+        page,
       })
       return response.json({ success: true, athletes, meta: { ...meta, query: q } })
     }

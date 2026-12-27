@@ -106,6 +106,7 @@
 
   /* Geist over Inter: Inter is the default every generated site reaches for.
      15px base because 14px body copy on a content-led product reads cramped. */
+  html { scroll-behavior: smooth; }
   body {
     font-family: 'Geist', system-ui, -apple-system, sans-serif;
     font-size: 15px;

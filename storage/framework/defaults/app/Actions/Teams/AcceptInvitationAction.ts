@@ -2,7 +2,9 @@ import type { RequestInstance } from '@stacksjs/types'
 import { randomUUID } from 'node:crypto'
 import { Action } from '@stacksjs/actions/runtime'
 import { resolveAuthenticatedUser } from '@stacksjs/auth'
-import { db } from '@stacksjs/database/runtime'
+import { assertTeamSeatAvailable, TeamSeatLimitError } from '@stacksjs/auth/team-seats'
+import { db, lockRow } from '@stacksjs/database/runtime'
+import { logActivity } from '@stacksjs/orm'
 import { response } from '@stacksjs/router'
 import {
   changedRows,
@@ -12,8 +14,9 @@ import {
   normalizeInvitationEmail,
   sqlTimestamp,
 } from '../Dashboard/Teams/team-records'
-import { syncTeamMemberCount } from '../Dashboard/Teams/team-member-count'
-import { teamOperationalError } from './team-response'
+import { announceTeamEvent } from './team-events'
+import { syncTeamMemberCount } from './team-member-count'
+import { TeamStateConflictError, teamOperationalError } from './team-response'
 
 export default new Action({
   name: 'Accept Team Invitation',
@@ -49,7 +52,7 @@ export default new Action({
         (db as any)
           .selectFrom('team_invitations')
           .where('token_hash', '=', tokenHash)
-          .select(['id', 'team_id', 'email', 'role', 'status', 'expires_at'])
+          .select(['id', 'team_id', 'email', 'role', 'status', 'expires_at', 'invited_by_user_id'])
           .executeTakeFirst(),
       ])
     }
@@ -78,6 +81,9 @@ export default new Action({
     try {
       accepted = await db.transaction(async (rawTrx) => {
         const trx = rawTrx as unknown as typeof db
+        if (!await lockRow(trx, 'teams', { id: teamId }))
+          return null
+
         const claim = await (trx as any)
           .updateTable('team_invitations')
           .set({
@@ -94,16 +100,17 @@ export default new Action({
           .executeTakeFirst()
 
         if (changedRows(claim) !== 1)
-          return null
+          throw new TeamStateConflictError('This invitation is no longer available.')
 
-        const existing = await (trx as any)
-          .selectFrom('team_members')
-          .where('team_id', '=', teamId)
-          .where('user_id', '=', userId)
-          .select(['id'])
-          .executeTakeFirst()
+        const existing = await lockRow(trx, 'team_members', { team_id: teamId, user_id: userId })
+        if (existing && existing.status !== 'active')
+          throw new TeamStateConflictError('Your membership is inactive. Contact the team manager.')
 
         if (!existing) {
+          // The invitation held a seat; the new member takes it over. The
+          // check still runs, without this invitation, in case the limit was
+          // lowered after it was sent (stacksjs/stacks#3590).
+          await assertTeamSeatAvailable(teamId, trx, { excludeInvitationId: Number(invitation.id) })
           await (trx as any)
             .insertInto('team_members')
             .values({
@@ -115,18 +122,50 @@ export default new Action({
               uuid: randomUUID(),
             })
             .execute()
+          const joined = await lockRow(trx, 'team_members', { team_id: teamId, user_id: userId })
+          if (joined?.status !== 'active')
+            throw new TeamStateConflictError('Your membership could not be saved. Try again.')
         }
 
         await syncTeamMemberCount(teamId, trx)
+        const saved = await lockRow(trx, 'team_invitations', { id: Number(invitation.id), team_id: teamId })
+        if (saved?.status !== 'accepted' || Number(saved.accepted_by_user_id) !== userId || saved.pending_key != null)
+          throw new TeamStateConflictError('The invitation could not be marked accepted. Try again.')
+        if (!existing) {
+          const rawInvitedBy = invitation.invited_by_user_id
+          const parsedInvitedBy = rawInvitedBy !== null && rawInvitedBy !== undefined ? Number(rawInvitedBy) : Number.NaN
+          announceTeamEvent('team:invitation-accepted', {
+            teamId,
+            invitationId: Number(invitation.id),
+            userId,
+            email: invitedEmail,
+            role: String(invitation.role),
+            invitedBy: Number.isSafeInteger(parsedInvitedBy) && parsedInvitedBy > 0 ? parsedInvitedBy : null,
+          })
+        }
         return { alreadyMember: Boolean(existing) }
       })
     }
     catch (error) {
+      if (error instanceof TeamStateConflictError)
+        return response.json({ message: error.message }, 409)
+      if (error instanceof TeamSeatLimitError)
+        return response.json({ message: error.message, seats: error.usage }, 402)
       return teamOperationalError(error, 'The invitation could not be accepted.', 'AcceptInvitationAction.accept', 500)
     }
 
     if (!accepted)
       return response.json({ message: 'This invitation is no longer available.' }, 409)
+
+    if (!accepted.alreadyMember) {
+      await logActivity({
+        type: 'team.member_joined',
+        description: `Joined the team as ${String(invitation.role)}`,
+        subject: { type: 'TeamInvitation', id: Number(invitation.id) },
+        teamId,
+        properties: { user_id: userId, role: invitation.role },
+      })
+    }
 
     return {
       accepted: true,

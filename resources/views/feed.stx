@@ -19,20 +19,20 @@
    * relative path is dropped and the link previews as a bare URL.
    */
   useSeoMeta({
-    title: 'Activity feed — Wildloop',
-    description: 'Runs, hikes, kudos and turf changing hands — the Wildloop community as it happens.',
+    title: 'Activity feed - Wildloop',
+    description: 'Runs, hikes, kudos, and turf changing hands across the Wildloop community as it happens.',
     canonical: 'https://wildloop.org/feed',
     robots: 'index, follow, max-image-preview:large',
-    ogTitle: 'Activity feed — Wildloop',
-    ogDescription: 'Runs, hikes, kudos and turf changing hands — the Wildloop community as it happens.',
+    ogTitle: 'Activity feed - Wildloop',
+    ogDescription: 'Runs, hikes, kudos, and turf changing hands across the Wildloop community as it happens.',
     ogType: 'website',
     ogUrl: 'https://wildloop.org/feed',
     ogImage: 'https://wildloop.org/images/social/og-default.jpg',
     ogSiteName: 'Wildloop',
     ogLocale: 'en_US',
     twitterCard: 'summary_large_image',
-    twitterTitle: 'Activity feed — Wildloop',
-    twitterDescription: 'Runs, hikes, kudos and turf changing hands — the Wildloop community as it happens.',
+    twitterTitle: 'Activity feed - Wildloop',
+    twitterDescription: 'Runs, hikes, kudos, and turf changing hands across the Wildloop community as it happens.',
     twitterImage: 'https://wildloop.org/images/social/og-default.jpg',
   })
 </script>
@@ -318,9 +318,9 @@
             </div>
           </div>
 
-          <StxLink to="/record" class="inline-flex min-h-10 w-full items-center justify-center gap-2 rounded-full px-4 text-sm font-semibold transition active:scale-[0.98] bg-slate-900 text-white hover:bg-slate-800 dark:bg-white dark:text-slate-900 dark:hover:bg-slate-100">
+          <StxLink to="/record" class="btn-primary inline-flex min-h-11 w-full items-center justify-center gap-2 px-4 text-sm font-bold shadow-sm active:scale-[0.98]">
             <i class="i-lucide-circle-dot h-4 w-4" aria-hidden="true"></i>
-            Record an activity
+            Record activity
           </StxLink>
         </div>
       </aside>
@@ -426,17 +426,16 @@
 
               <div class="px-4 pb-3">
                 <StxLink x-to="'/activity/' + activity.id" class="block font-display text-lg font-bold leading-snug text-slate-900 transition hover:text-emerald-600 dark:text-white dark:hover:text-emerald-400">{{ activity.title }}</StxLink>
-                <p :if="activity.title.includes('Capture')" class="mt-1.5 inline-flex items-center gap-1 rounded-full bg-violet-50 px-2 py-0.5 text-[11px] font-semibold text-violet-700 dark:bg-violet-500/10 dark:text-violet-300">
+                <p :if="activity.title.includes('Capture')" class="mt-1.5 inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300">
                   <i class="i-lucide-flag h-3 w-3" aria-hidden="true"></i>Territory capture
                 </p>
 
-                {{-- The numbers, labelled and inline, in the order a run is
-                     compared: how far, how much climb, how long, how fast. --}}
-                <dl class="mt-3 flex flex-wrap gap-x-7 gap-y-2">
-                  <div class="flex flex-col-reverse"><dt class="text-xs text-slate-500 dark:text-slate-400">Length</dt><dd class="font-semibold tabular-nums text-slate-900 dark:text-white">{{ activity.distance.toFixed(1) + ' mi' }}</dd></div>
-                  <div class="flex flex-col-reverse"><dt class="text-xs text-slate-500 dark:text-slate-400">Elev. gain</dt><dd class="font-semibold tabular-nums text-slate-900 dark:text-white">{{ activity.elevation_gain.toLocaleString() + ' ft' }}</dd></div>
-                  <div class="flex flex-col-reverse"><dt class="text-xs text-slate-500 dark:text-slate-400">Time</dt><dd class="font-semibold tabular-nums text-slate-900 dark:text-white">{{ activity.duration }}</dd></div>
-                  <div :if="hasPace(activity)" class="flex flex-col-reverse"><dt class="text-xs text-slate-500 dark:text-slate-400">Pace</dt><dd class="font-semibold tabular-nums text-slate-900 dark:text-white">{{ activity.pace }}</dd></div>
+                {{-- Strava-style athletic telemetry bar: crisp tabular figures with clear dividers. --}}
+                <dl class="mt-3.5 grid grid-cols-3 gap-y-2 divide-x divide-slate-200/80 sm:flex sm:flex-wrap sm:divide-x dark:divide-slate-700/80">
+                  <div class="flex flex-col-reverse pr-4 sm:pr-5"><dt class="text-[11px] font-medium uppercase tracking-[0.06em] text-slate-500 dark:text-slate-400">Distance</dt><dd class="font-mono text-base font-bold tabular-nums text-slate-900 dark:text-white">{{ activity.distance.toFixed(1) + ' mi' }}</dd></div>
+                  <div class="flex flex-col-reverse px-4 sm:px-5"><dt class="text-[11px] font-medium uppercase tracking-[0.06em] text-slate-500 dark:text-slate-400">Elev gain</dt><dd class="font-mono text-base font-bold tabular-nums text-slate-900 dark:text-white">{{ activity.elevation_gain.toLocaleString() + ' ft' }}</dd></div>
+                  <div class="flex flex-col-reverse pl-4 sm:px-5"><dt class="text-[11px] font-medium uppercase tracking-[0.06em] text-slate-500 dark:text-slate-400">Time</dt><dd class="font-mono text-base font-bold tabular-nums text-slate-900 dark:text-white">{{ activity.duration }}</dd></div>
+                  <div :if="hasPace(activity)" class="col-span-3 flex flex-col-reverse pt-1 sm:col-span-1 sm:pl-5 sm:pt-0"><dt class="text-[11px] font-medium uppercase tracking-[0.06em] text-slate-500 dark:text-slate-400">Pace</dt><dd class="font-mono text-base font-bold tabular-nums text-slate-900 dark:text-white">{{ activity.pace }}</dd></div>
                 </dl>
               </div>
 
@@ -459,7 +458,7 @@
                   <span class="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-white/80 text-slate-500 shadow-sm dark:bg-slate-900/60 dark:text-slate-400" aria-hidden="true">
                     <i x-class="activity.trail_id ? 'i-lucide-mountain h-5 w-5' : 'i-lucide-pencil-line h-5 w-5'"></i>
                   </span>
-                  <span class="text-xs font-medium text-slate-500 dark:text-slate-400">{{ activity.trail_id ? 'No mapped route for this trail' : 'Logged by hand — no route recorded' }}</span>
+                  <span class="text-xs font-medium text-slate-500 dark:text-slate-400">{{ activity.trail_id ? 'No mapped route for this trail' : 'Logged by hand, no route recorded' }}</span>
                 </div>
               </StxLink>
 

@@ -13,20 +13,20 @@
    * page's own scope and not into a module it imports.
    */
   useSeoMeta({
-    title: 'Events — Wildloop',
-    description: 'Backyard ultras, races and group runs on Wildloop, with live yard counts while an event is running.',
+    title: 'Events - Wildloop',
+    description: 'Backyard ultras, races, and group runs on Wildloop, with live yard counts while an event is running.',
     canonical: 'https://wildloop.org/events',
     robots: 'index, follow, max-image-preview:large',
-    ogTitle: 'Events — Wildloop',
-    ogDescription: 'Backyard ultras, races and group runs on Wildloop, with live yard counts while an event is running.',
+    ogTitle: 'Events - Wildloop',
+    ogDescription: 'Backyard ultras, races, and group runs on Wildloop, with live yard counts while an event is running.',
     ogType: 'website',
     ogUrl: 'https://wildloop.org/events',
     ogImage: 'https://wildloop.org/images/social/og-default.jpg',
     ogSiteName: 'Wildloop',
     ogLocale: 'en_US',
     twitterCard: 'summary_large_image',
-    twitterTitle: 'Events — Wildloop',
-    twitterDescription: 'Backyard ultras, races and group runs on Wildloop, with live yard counts while an event is running.',
+    twitterTitle: 'Events - Wildloop',
+    twitterDescription: 'Backyard ultras, races, and group runs on Wildloop, with live yard counts while an event is running.',
     twitterImage: 'https://wildloop.org/images/social/og-default.jpg',
   })
 </script>
@@ -35,7 +35,7 @@
   import { useEvents } from '../composables/useEvents'
   import { eventSections, eventTypeLabel, eventWhenLabel } from '../functions/events'
 
-  useHead({ title: 'Events — Wildloop' })
+  useHead({ title: 'Events - Wildloop' })
 
   const {
     events, loading, loadError, typeFilter, statusFilter, applyFilter,
@@ -83,8 +83,8 @@
   <div class="mx-auto max-w-5xl px-4 py-8 sm:px-6 lg:px-8">
     <div class="mb-8 flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
       <div>
-        <h1 class="font-display text-3xl font-bold tracking-[-0.03em] dark:text-white">Events</h1>
-        <p class="mt-1.5 max-w-[52ch] text-sm leading-relaxed text-gray-500 dark:text-slate-400">
+        <h1 class="font-display text-3xl font-bold tracking-[-0.03em] text-slate-900 sm:text-4xl dark:text-white">Events</h1>
+        <p class="mt-1.5 max-w-[52ch] text-sm leading-relaxed text-slate-600 dark:text-slate-400">
           Backyard ultras, races, and group runs. A live event reports every lap as it lands, so anyone with the link can follow along.
         </p>
       </div>

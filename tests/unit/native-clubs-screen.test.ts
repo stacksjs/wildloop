@@ -123,12 +123,14 @@ describe('Wildloop native clubs screen', () => {
     answer(screen, request, ok(CLUBS))
     await waitForText(screen, 'Queen City Trail Club')
 
-    const before = requests(screen).length
+    // The chip's haptic tap is a bridge request too, so only fetches count.
+    const fetches = () => requests(screen).filter(message => message.payload.module === 'Network').length
+    const before = fetches()
     await screen.event('clubs-filter-mine', 'onPress')
     await Bun.sleep(0)
 
     // "My clubs": the one the viewer is in, and no second trip to the server.
-    expect(requests(screen).length).toBe(before)
+    expect(fetches()).toBe(before)
     expect(segmentChosen(screen, 'clubs-filter-mine')).toBe(true)
   })
 

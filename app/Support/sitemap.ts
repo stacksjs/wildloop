@@ -1,3 +1,4 @@
+import { db } from '@stacksjs/orm'
 import { safeQuery } from './safeQuery'
 
 /**
@@ -64,6 +65,8 @@ const STATIC_PAGES: StaticPage[] = [
   { path: '/athletes', changefreq: 'weekly', priority: '0.6' },
   { path: '/challenges', changefreq: 'weekly', priority: '0.5' },
   { path: '/routes', changefreq: 'weekly', priority: '0.5' },
+  { path: '/app', changefreq: 'monthly', priority: '0.6' },
+  { path: '/support', changefreq: 'monthly', priority: '0.4' },
   { path: '/register', changefreq: 'yearly', priority: '0.4' },
   { path: '/login', changefreq: 'yearly', priority: '0.3' },
   { path: '/privacy', changefreq: 'yearly', priority: '0.2' },
@@ -102,8 +105,12 @@ let cachedTrailCount: { at: number, count: number } | null = null
 async function trailCount(): Promise<number> {
   if (cachedTrailCount && Date.now() - cachedTrailCount.at < TRAIL_COUNT_TTL_MS)
     return cachedTrailCount.count
-  const total = await safeQuery(() => Trail.query().whereRaw(NOT_FOLDED_SQL).count(), 0)
-  const count = Number(total) || 0
+  // Covering counts on trails and trail_parts instead of 600k rowid probes.
+  const [rows, pieces] = await Promise.all([
+    safeQuery(() => Trail.query().count(), 0),
+    safeQuery(() => db.sql`SELECT COUNT(*) AS n FROM trail_parts`.execute(), []) as Promise<Array<{ n: number }>>,
+  ])
+  const count = Math.max(0, (Number(rows) || 0) - (Number(pieces?.[0]?.n ?? 0) || 0))
   if (count > 0)
     cachedTrailCount = { at: Date.now(), count }
   return count

@@ -181,6 +181,7 @@ describe('the actions that may be shared', () => {
       .map(path => relative(root, path))
       .sort()
     expect(sharing).toEqual([
+      'app/Actions/Search/SearchAction.ts',
       'app/Actions/Search/SearchSuggestAction.ts',
       'app/Actions/Trail/TrailIndexAction.ts',
       'app/Actions/Trail/TrailProfileAction.ts',

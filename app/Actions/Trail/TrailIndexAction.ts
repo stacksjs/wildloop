@@ -11,10 +11,25 @@ import { NOT_FOLDED_SQL } from '../../Support/trailFragments'
 import { trailStreetShares } from '../../Support/trailStreetShares'
 import { athleteTaste } from '../../Support/trailTaste'
 import { milesBetween, RANK_COLUMNS, rankTrails } from '../../Support/trailRanking'
-import { WHOLE_AT_LEAST_SQL, WHOLE_AT_MOST_SQL, WHOLE_DIFFICULTY_SQL, wholeTrails, withWholeTrail } from '../../Support/wholeTrail'
+import {
+  COUNT_WHOLE_DIFFICULTY_BY_COUNTRY_SQL,
+  WHOLE_AT_LEAST_BY_COUNTRY_SQL,
+  WHOLE_AT_LEAST_ORDER_SQL,
+  WHOLE_AT_LEAST_SQL,
+  WHOLE_AT_MOST_BY_COUNTRY_SQL,
+  WHOLE_AT_MOST_ORDER_SQL,
+  WHOLE_AT_MOST_SQL,
+  WHOLE_DIFFICULTY_BY_COUNTRY_SQL,
+  WHOLE_DIFFICULTY_ORDER_SQL,
+  WHOLE_DIFFICULTY_SQL,
+  wholeTrails,
+  withWholeTrail,
+} from '../../Support/wholeTrail'
 import type { RankMode } from '../../Support/trailRanking'
+import type { SearchhqFacetValue, TrailSearchFilters } from '../../Support/searchhq'
 import { difficultyIsEstimated } from '../../../resources/functions/trail-difficulty'
 import { withEdgeCache } from '../../Support/edgeCache'
+import { searchTrailsWithSearchhq } from '../../Support/unifiedSearch'
 
 const DIFFICULTIES = new Set(['easy', 'moderate', 'hard'])
 const ROUTE_TYPES = new Set(['loop', 'out-and-back', 'point-to-point', 'network'])
@@ -80,22 +95,44 @@ export default new Action({
       // give the UI an honest "N trails match" without fetching all of them.
       const rankMode = origin ? rankModeFor(request) : null
 
-      const fetchPage = async (skipInferredCountry: boolean, radius?: number): Promise<{ rows: any[], total: number, personalized?: boolean }> => {
+      const fetchPage = async (skipInferredCountry: boolean, radius?: number): Promise<{ rows: any[], total: number, personalized?: boolean, facets?: Record<string, SearchhqFacetValue[]>, searchEngine?: 'searchhq' }> => {
+        const searchText = readSearch(request)
+        if (searchText && !(origin && rankMode === 'recommended')) {
+          const shq = await searchTrailsWithSearchhq(searchText, {
+            filters: readTrailSearchFilters(request, skipInferredCountry, radius),
+            sort: readString(request, 'sort'),
+            origin,
+            limit: page.limit,
+            offset: page.offset,
+          })
+          if (shq !== null) {
+            if (shq.ids.length === 0)
+              return { rows: [], total: shq.total, facets: shq.facets, searchEngine: 'searchhq' }
+            const full = ((await Trail.whereIn('id', shq.ids).get()) ?? []) as any[]
+            const byId = new Map(full.map(row => [Number(row.id), row]))
+            const ordered = shq.ids.map(id => byId.get(id)).filter(Boolean)
+            if (ordered.length > 0)
+              return { rows: ordered, total: shq.total, facets: shq.facets, searchEngine: 'searchhq' }
+          }
+        }
+
         if (origin && rankMode)
           return fetchRankedPage(request, origin, radius ?? requestedRadius(request), rankMode, page)
 
         const byLength = lengthOrder(request)
-        const rows = byLength
-          ? await fetchLengthOrderedPage(request, skipInferredCountry, radius, byLength, page)
-          : await applyOrder(applyFilters(Trail.query(), request, skipInferredCountry, radius), request)
-            .limit(page.limit)
-            .offset(page.offset)
-            .get()
-        const total = await countListed(request, skipInferredCountry, radius)
+        const [rows, total] = await Promise.all([
+          byLength
+            ? fetchLengthOrderedPage(request, skipInferredCountry, radius, byLength, page)
+            : applyOrder(applyFilters(Trail.query(), request, skipInferredCountry, radius, true), request)
+                .limit(page.limit)
+                .offset(page.offset)
+                .get(),
+          countListed(request, skipInferredCountry, radius),
+        ])
         return { rows, total }
       }
 
-      let { rows, total, personalized } = await fetchPage(false)
+      let { rows, total, personalized, facets, searchEngine } = await fetchPage(false)
       let radius = origin ? requestedRadius(request) : null
       // What the answer was actually scoped to. The page shows this as the
       // selected country chip: a list filtered to the US while "Everywhere"
@@ -121,6 +158,8 @@ export default new Action({
           rows = attempt.rows
           total = attempt.total
           personalized = attempt.personalized
+          facets = attempt.facets
+          searchEngine = attempt.searchEngine
           if (total >= MIN_NEARBY_RESULTS)
             break
         }
@@ -140,6 +179,8 @@ export default new Action({
           rows = anywhere.rows
           total = anywhere.total
           personalized = anywhere.personalized
+          facets = anywhere.facets
+          searchEngine = anywhere.searchEngine
           radius = null
         }
       }
@@ -159,15 +200,21 @@ export default new Action({
        * would be a lie.
        */
       if (total === 0 && !readString(request, 'country')) {
-        ({ rows, total } = await fetchPage(true))
+        ({ rows, total, facets, searchEngine } = await fetchPage(true))
         appliedCountry = undefined
       }
 
       // A trail folded from pieces shows the whole trail: its length and
       // ascent with the pieces', and its own beside them (#1002,
       // app/Support/wholeTrail.ts). Its line stays its own.
-      const wholes = await wholeTrails((rows ?? []).map((row: any) => Number(row.id)))
-      const shown = (await withBestTrailCovers(rows ?? [])).map((row: Record<string, unknown>) => withWholeTrail(row, wholes.get(Number(row.id))))
+      const rowList = rows ?? []
+      const [wholes, covered] = rowList.length > 0
+        ? await Promise.all([
+            wholeTrails(rowList.map((row: any) => Number(row.id))),
+            withBestTrailCovers(rowList),
+          ])
+        : [new Map(), []]
+      const shown = covered.map((row: Record<string, unknown>) => withWholeTrail(row, wholes.get(Number(row.id))))
       const trails = shown.map((row: Record<string, unknown>) => ({
         ...row,
         // Thinned to within three metres of the stored line: half the bytes,
@@ -227,6 +274,8 @@ export default new Action({
           // what this athlete saved and did, or is best match because there
           // is nothing to steer by yet. The page names the shelf from it.
           ...(personalized !== undefined ? { personalized } : {}),
+          ...(searchEngine ? { searchEngine } : {}),
+          ...(facets ? { facets } : {}),
         },
       }), 'list', answeredFromUrlAlone)
     }
@@ -366,20 +415,58 @@ export function resolveCountry(
  * and the country itself.
  */
 const UNNARROWING_PARAMS = new Set(['country', 'sort', 'limit', 'offset', 'page', 'perPage', 'per_page'])
+const COUNTRY_AND_DIFFICULTY_PARAMS = new Set([...UNNARROWING_PARAMS, 'difficulty'])
 
 /**
- * Whether a request asks for the catalog by country and nothing else.
- *
- * Read from the query string rather than from the filters below, and as an
- * allow-list: any parameter not known to leave the matches alone — including
- * one a later filter adds — takes the general count, which is always right.
+ * Bounded in-process stale-while-revalidate cache for pure catalog counts
+ * (no free-text search, no geo origin). Mirrors `TrailStatsAction` (5-minute
+ * TTL) so repeat clicks on Easy / Moderate / Hard / Distance / Elevation chips
+ * never recount 200k+ rows on every request. Disabled under test harnesses so
+ * tests that insert trails between requests always observe exact live counts.
  */
-function filtersByCountryOnly(request: { get: (key: string) => any, url?: string }): boolean {
+const COUNT_CACHE_TTL_MS = 300_000
+const MAX_COUNT_CACHE = 256
+const countCache = new Map<string, { at: number, total: number }>()
+const countInFlight = new Map<string, Promise<number>>()
+
+function countCacheEnabled(): boolean {
+  return process.env.NODE_ENV !== 'test'
+    && process.env.APP_ENV !== 'testing'
+    && process.env.RECORDING_QA !== '1'
+}
+
+function catalogCountCacheKey(
+  request: { get: (key: string) => any, url?: string },
+  skipInferredCountry: boolean,
+  radiusOverride?: number,
+): string | null {
+  if (!countCacheEnabled() || radiusOverride !== undefined || readOrigin(request) !== null || readSearch(request) !== null)
+    return null
+  const country = resolveCountry(request, skipInferredCountry) ?? '*'
+  const state = readString(request, 'state')?.toUpperCase() ?? ''
+  const difficulty = readString(request, 'difficulty') ?? ''
+  const routeType = readString(request, 'routeType') ?? readString(request, 'route_type') ?? ''
+  const source = readString(request, 'source') ?? ''
+  const minDistance = readNumber(request, 'minDistance') ?? ''
+  const maxDistance = readNumber(request, 'maxDistance') ?? ''
+  const minElevation = readNumber(request, 'minElevation') ?? ''
+  const maxElevation = readNumber(request, 'maxElevation') ?? ''
+  const minRating = readNumber(request, 'minRating') ?? ''
+  const dogs = readString(request, 'dogsAllowed') === 'true' ? '1' : '0'
+  const accessible = readString(request, 'accessible') === 'true' ? '1' : '0'
+  const national = readString(request, 'nationalTrail') === 'true' ? '1' : '0'
+  return `${country}|${state}|${difficulty}|${routeType}|${source}|${minDistance}|${maxDistance}|${minElevation}|${maxElevation}|${minRating}|${dogs}|${accessible}|${national}`
+}
+
+/**
+ * Whether a request asks for the catalog narrowed only by parameters in `allowed`.
+ */
+function filtersOnlyWithin(request: { get: (key: string) => any, url?: string }, allowed: ReadonlySet<string>): boolean {
   if (!request.url)
     return false
   try {
     for (const [key, value] of new URL(String(request.url), 'http://localhost').searchParams) {
-      if (value.trim() !== '' && !UNNARROWING_PARAMS.has(key))
+      if (value.trim() !== '' && !allowed.has(key))
         return false
     }
     return true
@@ -389,41 +476,107 @@ function filtersByCountryOnly(request: { get: (key: string) => any, url?: string
   }
 }
 
+async function computeListedCount(
+  request: { get: (key: string) => any, url?: string },
+  skipInferredCountry: boolean,
+  radiusOverride?: number,
+): Promise<number> {
+  if (radiusOverride === undefined && filtersOnlyWithin(request, UNNARROWING_PARAMS)) {
+    const country = resolveCountry(request, skipInferredCountry)
+    const [rows, pieces] = await Promise.all([
+      country ? Trail.query().where('country', country).count() : Trail.query().count(),
+      (country
+        ? db.sql`SELECT COUNT(*) AS n FROM trail_parts WHERE country = ${country}`
+        : db.sql`SELECT COUNT(*) AS n FROM trail_parts`).execute() as Promise<Array<{ n: number }>>,
+    ])
+    return Math.max(0, Number(rows) - Number(pieces?.[0]?.n ?? 0))
+  }
+
+  const country = resolveCountry(request, skipInferredCountry)
+  const difficulty = readString(request, 'difficulty')
+  if (
+    radiusOverride === undefined
+    && country
+    && difficulty
+    && DIFFICULTIES.has(difficulty)
+    && filtersOnlyWithin(request, COUNTRY_AND_DIFFICULTY_PARAMS)
+  ) {
+    const rows = await db.sql`${db.unsafe(COUNT_WHOLE_DIFFICULTY_BY_COUNTRY_SQL, [
+      country,
+      difficulty,
+      country,
+      difficulty,
+      country,
+      difficulty,
+      country,
+      country,
+      difficulty,
+      country,
+      difficulty,
+    ])}`.execute() as Array<{ n: number }>
+    return Math.max(0, Number(rows?.[0]?.n ?? 0))
+  }
+
+  return Number(await applyFilters(Trail.query(), request, skipInferredCountry, radiusOverride).count())
+}
+
+function refreshCachedCount(key: string, loader: () => Promise<number>): Promise<number> {
+  const existing = countInFlight.get(key)
+  if (existing)
+    return existing
+  const promise = loader()
+    .then((total) => {
+      if (countCache.size >= MAX_COUNT_CACHE && !countCache.has(key)) {
+        const oldest = countCache.keys().next().value
+        if (oldest !== undefined)
+          countCache.delete(oldest)
+      }
+      countCache.set(key, { at: Date.now(), total })
+      return total
+    })
+    .finally(() => {
+      countInFlight.delete(key)
+    })
+  countInFlight.set(key, promise)
+  return promise
+}
+
 /**
  * How many trails a list holds, for its "N trails" and its paging.
  *
  * The catalog opens on the whole of one country, or of everywhere, and that
- * count is covered by a country index. Leaving pieces out with `NOT_FOLDED_SQL`
- * costs a lookup per row counted, and here every row is counted: on a
- * 600,000-row copy, 6 ms became 89 ms for one country and 7 ms became 242 ms
- * for everywhere. So that one shape is answered as the covered count less
- * the pieces in it — `trail_parts` keeps each piece's country for this — in
- * 10 ms and 5 ms, and every other filter takes the general count, whose
- * lookups are a small part of what it already reads.
+ * count is covered by a country index. Country + difficulty uses a covering
+ * 3-term arithmetic count rather than SQLite's slow `MULTI-INDEX OR`, and
+ * pure catalog filter counts use a bounded 5-minute stale-while-revalidate
+ * cache so repeat filter taps do not recount 200k+ rows.
  */
 async function countListed(
   request: { get: (key: string) => any, url?: string },
   skipInferredCountry: boolean,
   radiusOverride?: number,
 ): Promise<number> {
-  if (radiusOverride !== undefined || !filtersByCountryOnly(request))
-    return Number(await applyFilters(Trail.query(), request, skipInferredCountry, radiusOverride).count())
+  const key = catalogCountCacheKey(request, skipInferredCountry, radiusOverride)
+  if (!key)
+    return computeListedCount(request, skipInferredCountry, radiusOverride)
 
-  const country = resolveCountry(request, skipInferredCountry)
-  const [rows, pieces] = await Promise.all([
-    country ? Trail.query().where('country', country).count() : Trail.query().count(),
-    (country
-      ? db.sql`SELECT COUNT(*) AS n FROM trail_parts WHERE country = ${country}`
-      : db.sql`SELECT COUNT(*) AS n FROM trail_parts`).execute() as Promise<Array<{ n: number }>>,
-  ])
-  return Math.max(0, Number(rows) - Number(pieces?.[0]?.n ?? 0))
+  const cached = countCache.get(key)
+  if (cached) {
+    if (Date.now() - cached.at >= COUNT_CACHE_TTL_MS)
+      refreshCachedCount(key, () => computeListedCount(request, skipInferredCountry, radiusOverride)).catch(() => {})
+    return cached.total
+  }
+
+  return refreshCachedCount(key, () => computeListedCount(request, skipInferredCountry, radiusOverride))
 }
 
 /**
  * Apply every query-string filter to a builder.
  *
  * Shared by the page query and the count query so the two can never disagree
- * about what "matching" means.
+ * about what "matching" means. When `preferOrderPlan` is true (ordered page
+ * queries with `LIMIT`), whole-trail predicates use correlated primary-key
+ * lookups into `trail_totals` so SQLite keeps walking the order index without
+ * falling back to `MULTI-INDEX OR` + `USE TEMP B-TREE FOR ORDER BY`.
  */
 function applyFilters(
   query: any,
@@ -431,6 +584,7 @@ function applyFilters(
   skipInferredCountry = false,
   /** Overrides `?radius=` — set when a "near me" search has widened. */
   radiusOverride?: number,
+  preferOrderPlan = false,
 ): any {
   // A row that is a piece of another trail is not a trail of its own: the
   // catalog, the map and the counts list the trail it is part of instead
@@ -480,40 +634,71 @@ function applyFilters(
     query = query.where('state', state.toUpperCase())
 
   // On the whole trail's grade, as the list shows it (`trail_totals`,
-  // app/Support/wholeTrail.ts).
+  // app/Support/wholeTrail.ts). Ordered page queries use a correlated PK lookup
+  // so SQLite walks the browse/rating/popular index directly (0.3–50 ms vs 11.9 s).
   const difficulty = readString(request, 'difficulty')
-  if (difficulty && DIFFICULTIES.has(difficulty))
-    query = query.whereRaw(WHOLE_DIFFICULTY_SQL, difficulty, difficulty, difficulty)
+  if (difficulty && DIFFICULTIES.has(difficulty)) {
+    query = preferOrderPlan
+      ? query.whereRaw(WHOLE_DIFFICULTY_ORDER_SQL, difficulty)
+      : country
+        ? query.whereRaw(WHOLE_DIFFICULTY_BY_COUNTRY_SQL, country, difficulty, difficulty, country, difficulty)
+        : query.whereRaw(WHOLE_DIFFICULTY_SQL, difficulty, difficulty, difficulty)
+  }
 
   const routeType = readString(request, 'routeType') ?? readString(request, 'route_type')
-  if (routeType && ROUTE_TYPES.has(routeType))
-    query = query.where('route_type', routeType)
+  if (routeType && ROUTE_TYPES.has(routeType)) {
+    // Literal constant lets SQLite engage the compact partial index
+    // `trails_loop_browse_index` (only ~4% of catalog rows are loops).
+    query = routeType === 'loop'
+      ? query.whereRaw(`route_type = 'loop'`)
+      : query.where('route_type', routeType)
+  }
 
   const source = readString(request, 'source')
   if (source && SOURCES.has(source))
     query = query.where('source', source)
 
   // On the whole trail, as the list shows it (`trail_totals`,
-  // app/Support/wholeTrail.ts), through the length indexes and the small
-  // totals table rather than a whole length per row.
+  // app/Support/wholeTrail.ts). Ordered page queries use correlated PK lookups
+  // to avoid Bloom-filter scans; count queries scope `trail_totals` by country.
   const minDistance = readNumber(request, 'minDistance')
-  if (minDistance !== null)
-    query = query.whereRaw(WHOLE_AT_LEAST_SQL.distance, minDistance, minDistance)
+  if (minDistance !== null) {
+    query = preferOrderPlan
+      ? query.whereRaw(WHOLE_AT_LEAST_ORDER_SQL.distance, minDistance)
+      : country
+        ? query.whereRaw(WHOLE_AT_LEAST_BY_COUNTRY_SQL.distance, minDistance, country, minDistance)
+        : query.whereRaw(WHOLE_AT_LEAST_SQL.distance, minDistance, minDistance)
+  }
 
   const maxDistance = readNumber(request, 'maxDistance')
-  if (maxDistance !== null)
-    query = query.whereRaw(WHOLE_AT_MOST_SQL.distance, maxDistance, maxDistance)
+  if (maxDistance !== null) {
+    query = preferOrderPlan
+      ? query.whereRaw(WHOLE_AT_MOST_ORDER_SQL.distance, maxDistance)
+      : country
+        ? query.whereRaw(WHOLE_AT_MOST_BY_COUNTRY_SQL.distance, maxDistance, country, maxDistance)
+        : query.whereRaw(WHOLE_AT_MOST_SQL.distance, maxDistance, maxDistance)
+  }
 
   // Ascent, in feet. The catalog stores the display unit (see
   // `normalizeTrailRow`), so the bound needs no conversion on the way in.
   // On the whole trail too, the same way.
   const minElevation = readNumber(request, 'minElevation')
-  if (minElevation !== null)
-    query = query.whereRaw(WHOLE_AT_LEAST_SQL.elevation, minElevation, minElevation)
+  if (minElevation !== null) {
+    query = preferOrderPlan
+      ? query.whereRaw(WHOLE_AT_LEAST_ORDER_SQL.elevation, minElevation)
+      : country
+        ? query.whereRaw(WHOLE_AT_LEAST_BY_COUNTRY_SQL.elevation, minElevation, country, minElevation)
+        : query.whereRaw(WHOLE_AT_LEAST_SQL.elevation, minElevation, minElevation)
+  }
 
   const maxElevation = readNumber(request, 'maxElevation')
-  if (maxElevation !== null)
-    query = query.whereRaw(WHOLE_AT_MOST_SQL.elevation, maxElevation, maxElevation)
+  if (maxElevation !== null) {
+    query = preferOrderPlan
+      ? query.whereRaw(WHOLE_AT_MOST_ORDER_SQL.elevation, maxElevation)
+      : country
+        ? query.whereRaw(WHOLE_AT_MOST_BY_COUNTRY_SQL.elevation, maxElevation, country, maxElevation)
+        : query.whereRaw(WHOLE_AT_MOST_SQL.elevation, maxElevation, maxElevation)
+  }
 
   // A rating floor, not a sort. An unrated trail has `rating` 0, so it falls
   // out of any floor above zero — which is what "4.0+" is asking for.
@@ -521,11 +706,14 @@ function applyFilters(
   if (minRating !== null && minRating > 0)
     query = query.where('rating', '>=', Math.min(minRating, 5))
 
+  // Literal predicates let SQLite engage the compact partial indexes
+  // `trails_dogs_browse_index` (~1.4% of rows) and
+  // `trails_accessible_browse_index` (~2.6% of rows).
   if (readString(request, 'dogsAllowed') === 'true')
-    query = query.where('dogs_allowed', true)
+    query = query.whereRaw('dogs_allowed = 1')
 
   if (readString(request, 'accessible') === 'true')
-    query = query.where('wheelchair_accessible', true)
+    query = query.whereRaw('wheelchair_accessible = 1')
 
   if (readString(request, 'nationalTrail') === 'true')
     query = query.where('national_trail', true)
@@ -550,6 +738,34 @@ interface Box {
   maxLat: number
   minLng: number
   maxLng: number
+}
+
+/** Read query filters in SearchHQ's structured form, matching `applyFilters` one-to-one. */
+function readTrailSearchFilters(
+  request: { get: (key: string) => any },
+  skipInferredCountry = false,
+  radiusOverride?: number,
+): TrailSearchFilters {
+  const state = readString(request, 'state')
+  const difficulty = readString(request, 'difficulty')
+  const routeType = readString(request, 'routeType') ?? readString(request, 'route_type')
+  const source = readString(request, 'source')
+  return {
+    country: resolveCountry(request, skipInferredCountry),
+    state: state && /^[a-z]{2}(?:-[a-z0-9]{1,3})?$/i.test(state) ? state.toUpperCase() : undefined,
+    difficulty: difficulty && DIFFICULTIES.has(difficulty) ? difficulty : undefined,
+    routeType: routeType && ROUTE_TYPES.has(routeType) ? routeType : undefined,
+    source: source && SOURCES.has(source) ? source : undefined,
+    minDistance: readNumber(request, 'minDistance'),
+    maxDistance: readNumber(request, 'maxDistance'),
+    minElevation: readNumber(request, 'minElevation'),
+    maxElevation: readNumber(request, 'maxElevation'),
+    minRating: readNumber(request, 'minRating'),
+    dogsAllowed: readString(request, 'dogsAllowed') === 'true',
+    accessible: readString(request, 'accessible') === 'true',
+    nationalTrail: readString(request, 'nationalTrail') === 'true',
+    box: originBox(request, radiusOverride),
+  }
 }
 
 /** The box a "near me" list is answered in, or null when it is not one. */

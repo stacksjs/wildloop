@@ -18,6 +18,7 @@ import EventEntrant from '../../Models/EventEntrant'
 
 import { resolveOutcome } from '../../../resources/functions/backyard'
 import { scheduleOf } from '../../Support/eventBoard'
+import { syncEventToSearchhq } from '../../Support/searchhq'
 
 const TRANSITIONS: Record<string, string[]> = {
   scheduled: ['live', 'cancelled'],
@@ -87,6 +88,8 @@ export default new Action({
 
       await Event.update(eventId, patch)
       const updated = await Event.find(eventId)
+      if (updated)
+        syncEventToSearchhq(updated)
 
       return response.json({
         success: true,

@@ -126,29 +126,71 @@ export default new Action({
         })
       }
 
-      // First scan only lightweight index columns (joined against `users` so
-      // orphaned rows are excluded in SQL) — never pull multi-MB `gpx_data`
-      // blobs for rows outside the requested page!
-      let indexQuery = db.selectFrom('activities')
-        .innerJoin('users', 'users.id', '=', 'activities.user_id')
-        .select(['activities.id as id', 'activities.user_id as user_id', 'activities.visibility as visibility'])
-      if (userId)
-        indexQuery = indexQuery.where('activities.user_id', '=', userId)
-      if (activityType)
-        indexQuery = indexQuery.where('activities.activity_type', '=', activityType)
-      if (scope === 'following')
-        indexQuery = indexQuery.where('activities.user_id', 'in', [...viewerFollowing])
+      // Push visibility and block filtering directly into SQL so SQLite returns
+      // only the requested page slice and never loads the full activities table
+      // into memory as the activity log grows.
+      const positiveIds = (values: Iterable<number>): number[] =>
+        [...values].map(Number).filter(id => Number.isSafeInteger(id) && id > 0)
 
-      const indexRows = (await safeQuery(() => indexQuery.orderBy('activities.completed_at', 'desc').execute(), [])) as Array<{ id: number, user_id: number, visibility: string | null }>
-      const visibleIds: number[] = []
-      for (const row of indexRows) {
-        if (canViewActivity(row, viewerId, viewerFollowing, blockedIds))
-          visibleIds.push(Number(row.id))
+      const clauses: string[] = []
+      const visibilityClauses = [`COALESCE(activities.visibility, 'public') = 'public'`]
+      const viewerInt = viewerId !== null && Number.isSafeInteger(Number(viewerId)) && Number(viewerId) > 0
+        ? Number(viewerId)
+        : null
+      const followingIds = positiveIds(viewerFollowing)
+      const followingCsv = followingIds.join(',')
+      if (viewerInt !== null) {
+        visibilityClauses.push(`activities.user_id = ${viewerInt}`)
+        if (followingCsv)
+          visibilityClauses.push(`(activities.visibility = 'followers' AND activities.user_id IN (${followingCsv}))`)
       }
+      clauses.push(`(${visibilityClauses.join(' OR ')})`)
 
-      const total = visibleIds.length
-      const pageIds = visibleIds.slice(page.offset, page.offset + page.limit)
-      const meta = { offset: page.offset, limit: page.limit, total, hasMore: page.offset + page.limit < total }
+      const blockedCsv = positiveIds(blockedIds).join(',')
+      if (blockedCsv)
+        clauses.push(`activities.user_id NOT IN (${blockedCsv})`)
+
+      const filterUserId = userId !== undefined && userId !== null && Number.isSafeInteger(Number(userId)) && Number(userId) > 0
+        ? Number(userId)
+        : null
+      if (filterUserId !== null)
+        clauses.push(`activities.user_id = ${filterUserId}`)
+      else if (userId)
+        clauses.push('1 = 0')
+
+      if (activityType)
+        clauses.push(`activities.activity_type = '${activityType}'`)
+
+      if (scope === 'following')
+        clauses.push(followingCsv ? `activities.user_id IN (${followingCsv})` : '1 = 0')
+
+      const whereSql = db.unsafe(clauses.join(' AND '))
+      const [pageRows, countRows] = await Promise.all([
+        safeQuery(
+          () => db.sql`
+            SELECT activities.id AS id
+            FROM activities
+            INNER JOIN users ON users.id = activities.user_id
+            WHERE ${whereSql}
+            ORDER BY activities.completed_at DESC
+            LIMIT ${page.limit} OFFSET ${page.offset}
+          `.execute(),
+          [],
+        ) as Promise<Array<{ id: number }>>,
+        safeQuery(
+          () => db.sql`
+            SELECT COUNT(*) AS n
+            FROM activities
+            INNER JOIN users ON users.id = activities.user_id
+            WHERE ${whereSql}
+          `.execute(),
+          [],
+        ) as Promise<Array<{ n: number }>>,
+      ])
+
+      const pageIds = (pageRows ?? []).map(row => Number(row.id)).filter(id => Number.isInteger(id) && id > 0)
+      const total = Math.max(pageIds.length, Number(countRows?.[0]?.n ?? 0) || 0)
+      const meta = { offset: page.offset, limit: page.limit, total, hasMore: page.offset + pageIds.length < total }
 
       if (pageIds.length === 0)
         return response.json({ success: true, activities: [], meta })
@@ -203,7 +245,9 @@ export default new Action({
       // What a post shows of the trail it was on: a card with its cover, the
       // park, how hard and how long — the way a trail app's feed links a run
       // to the place. Covers chosen as the catalog chooses them.
-      const covered = await withBestTrailCovers(trails.map((t: any) => ({ ...t })), 'thumb').catch(() => trails)
+      const covered = trails.length > 0
+        ? await withBestTrailCovers(trails.map((t: any) => ({ ...t })), 'thumb').catch(() => trails)
+        : []
       const trailSummary = new Map(covered.map((t: any) => [t.id, {
         id: t.id,
         name: t.name,

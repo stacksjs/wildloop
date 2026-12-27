@@ -1,18 +1,11 @@
+@import('../UI/ErrorBanner')
 <script client>
 import type { InboxActivity, InboxActivityRange } from '../../../../functions/inbox'
 import { fetchInboxActivity } from '../../../../functions/inbox'
 import type { ChartCtor, ChartLike, ChartOptions } from '../../../../views/dashboard/composables/useChart'
 import { useChart } from '../../../../views/dashboard/composables/useChart'
 
-const folders = [
-  { id: 'inbox', name: 'Inbox', icon: 'inbox' },
-  { id: 'starred', name: 'Starred', icon: 'star' },
-  { id: 'sent', name: 'Sent', icon: 'mail-send-01' },
-  { id: 'drafts', name: 'Drafts', icon: 'license-draft' },
-  { id: 'archive', name: 'Archive', icon: 'archive' },
-  { id: 'spam', name: 'Spam', icon: 'spam' },
-  { id: 'trash', name: 'Trash', icon: 'waste' },
-]
+const folders = [{ id: 'inbox', name: 'Inbox', icon: 'inbox' }]
 
 const activity = state<InboxActivity>({
   mailbox: '',
@@ -44,9 +37,11 @@ const timeRange = state<InboxActivityRange>('week')
 const activeFolder = state('inbox')
 const isLoading = state(true)
 const hasLoaded = state(false)
+const loadError = state('')
 
 let volumeChart: ChartLike | null = null
 let chartConstructor: ChartCtor | null = null
+let loadSeq = 0
 
 const statCards = derived(() => [
   {
@@ -112,12 +107,15 @@ function statusClass(status: string): string {
 function formatDate(value: string): string {
   if (!value)
     return 'Unknown'
+  const parsed = new Date(value)
+  if (Number.isNaN(parsed.getTime()))
+    return value
   return new Intl.DateTimeFormat('en-US', {
     month: 'short',
     day: 'numeric',
     hour: 'numeric',
     minute: '2-digit',
-  }).format(new Date(value))
+  }).format(parsed)
 }
 
 function chartData(data: InboxActivity) {
@@ -176,8 +174,10 @@ const chartOptions: ChartOptions = {
   },
 }
 
+let destroyed = false
+
 function renderChart(data: InboxActivity): void {
-  if (!chartConstructor)
+  if (destroyed || !chartConstructor)
     return
   if (!volumeChart) {
     const chart = useChart({
@@ -201,14 +201,31 @@ function renderChart(data: InboxActivity): void {
 }
 
 async function loadActivity(range: InboxActivityRange): Promise<void> {
+  const req = ++loadSeq
   isLoading.set(true)
-  const result = await fetchInboxActivity(range)
-  if (result) {
+  loadError.set('')
+  try {
+    const result = await fetchInboxActivity(range)
+    if (req !== loadSeq)
+      return
+    if (!result) {
+      loadError.set('Mail activity could not be loaded.')
+      return
+    }
     activity.set(result)
     renderChart(result)
   }
-  hasLoaded.set(true)
-  isLoading.set(false)
+  catch (error) {
+    if (req !== loadSeq)
+      return
+    loadError.set(error instanceof Error ? error.message : 'Mail activity could not be loaded.')
+  }
+  finally {
+    if (req === loadSeq) {
+      hasLoaded.set(true)
+      isLoading.set(false)
+    }
+  }
 }
 
 async function changeTimeRange(range: InboxActivityRange): Promise<void> {
@@ -236,12 +253,16 @@ function handleCompose(): void {
 
 onMount(async () => {
   const { Chart, registerables } = await import('/__deps/charts.js')
+  if (destroyed)
+    return
   Chart.register(...registerables)
   chartConstructor = Chart as unknown as ChartCtor
   await loadActivity(timeRange())
 })
 
 onDestroy(() => {
+  destroyed = true
+  loadSeq += 1
   volumeChart?.destroy()
   volumeChart = null
   chartConstructor = null
@@ -249,7 +270,7 @@ onDestroy(() => {
 </script>
 
 <div class="min-h-screen dark:bg-neutral-800">
-  <div class="flex h-screen">
+  <div class="flex flex-col md:flex-row min-h-[calc(100vh-8rem)]">
     <EmailSidebar
       :activeFolder="activeFolder"
       :folders="folders"
@@ -270,13 +291,17 @@ onDestroy(() => {
               Deterministic inbound and outbound activity for {{ activity.mailbox || 'the configured mailbox' }}.
             </p>
           </div>
-          <div class="inline-flex gap-1 p-1 bg-gray-100 dark:bg-neutral-900 rounded-lg">
-            <button :aria-pressed="String(timeRange() === 'day')" @click="changeTimeRange('day')" :class="'px-3 py-1.5 font-medium text-sm rounded-md transition-colors ' + rangeClass('day')">Day</button>
-            <button :aria-pressed="String(timeRange() === 'week')" @click="changeTimeRange('week')" :class="'px-3 py-1.5 font-medium text-sm rounded-md transition-colors ' + rangeClass('week')">Week</button>
-            <button :aria-pressed="String(timeRange() === 'month')" @click="changeTimeRange('month')" :class="'px-3 py-1.5 font-medium text-sm rounded-md transition-colors ' + rangeClass('month')">Month</button>
-            <button :aria-pressed="String(timeRange() === 'year')" @click="changeTimeRange('year')" :class="'px-3 py-1.5 font-medium text-sm rounded-md transition-colors ' + rangeClass('year')">Year</button>
+          <div class="inline-flex gap-1 p-1 bg-gray-100 dark:bg-neutral-900 rounded-lg" role="group" aria-label="Time range">
+            <button type="button" :aria-pressed="String(timeRange() === 'day')" @click="changeTimeRange('day')" :class="'px-3 py-1.5 font-medium text-sm rounded-md transition-colors ' + rangeClass('day')">Day</button>
+            <button type="button" :aria-pressed="String(timeRange() === 'week')" @click="changeTimeRange('week')" :class="'px-3 py-1.5 font-medium text-sm rounded-md transition-colors ' + rangeClass('week')">Week</button>
+            <button type="button" :aria-pressed="String(timeRange() === 'month')" @click="changeTimeRange('month')" :class="'px-3 py-1.5 font-medium text-sm rounded-md transition-colors ' + rangeClass('month')">Month</button>
+            <button type="button" :aria-pressed="String(timeRange() === 'year')" @click="changeTimeRange('year')" :class="'px-3 py-1.5 font-medium text-sm rounded-md transition-colors ' + rangeClass('year')">Year</button>
           </div>
         </header>
+
+        <div :if="loadError()" class="mt-4">
+          <ErrorBanner :message="loadError()" :loading="isLoading()" @retry="loadActivity(timeRange())" />
+        </div>
 
         <dl class="grid gap-3 grid-cols-2 xl:grid-cols-4 mt-6">
           <div :for="stat in statCards" class="px-4 py-3 bg-white dark:bg-neutral-700 ring-1 ring-gray-200 rounded-lg dark:ring-neutral-600">
@@ -299,7 +324,7 @@ onDestroy(() => {
               <h2 class="font-semibold text-gray-900 text-sm dark:text-neutral-100">Message volume</h2>
               <p class="mt-1 text-gray-500 text-xs dark:text-neutral-400">Received, sent, and failed messages in the selected period.</p>
             </div>
-            <span :if="isLoading" class="h-4 w-4 text-blue-600 animate-spin i-hugeicons-loading-03"></span>
+            <span aria-hidden="true" :if="isLoading" class="h-4 w-4 text-blue-600 motion-safe:animate-spin i-hugeicons-loading-03"></span>
           </div>
           <div class="relative mt-4 h-72">
             <canvas id="inbox-activity-volume"></canvas>
@@ -317,7 +342,7 @@ onDestroy(() => {
                   <span class="font-mono text-gray-900 dark:text-white">{{ activity.mailbox_state.read }} · {{ percent(activity.mailbox_state.read, mailboxTotal) }}%</span>
                 </div>
                 <div class="overflow-hidden mt-2 h-2 bg-gray-100 dark:bg-neutral-600 rounded-full">
-                  <div class="h-full bg-green-500 rounded-full" style="width: {{ percent(activity.mailbox_state.read, mailboxTotal) }}%"></div>
+                  <div class="h-full bg-green-500 rounded-full" :style="'width: ' + percent(activity.mailbox_state.read, mailboxTotal) + '%'"></div>
                 </div>
               </div>
               <div>
@@ -326,7 +351,7 @@ onDestroy(() => {
                   <span class="font-mono text-gray-900 dark:text-white">{{ activity.mailbox_state.unread }} · {{ percent(activity.mailbox_state.unread, mailboxTotal) }}%</span>
                 </div>
                 <div class="overflow-hidden mt-2 h-2 bg-gray-100 dark:bg-neutral-600 rounded-full">
-                  <div class="h-full bg-amber-500 rounded-full" style="width: {{ percent(activity.mailbox_state.unread, mailboxTotal) }}%"></div>
+                  <div class="h-full bg-amber-500 rounded-full" :style="'width: ' + percent(activity.mailbox_state.unread, mailboxTotal) + '%'"></div>
                 </div>
               </div>
             </div>
@@ -379,7 +404,7 @@ onDestroy(() => {
                 <tr :for="item in activity.recent">
                   <td class="px-4 py-3">
                     <span class="inline-flex gap-2 items-center text-gray-700 text-sm dark:text-neutral-300">
-                      <span :class="'h-4 w-4 ' + (item.direction === 'received' ? 'i-hugeicons-mail-receive-02' : 'i-hugeicons-mail-send-02')"></span>
+                      <span aria-hidden="true" :class="'h-4 w-4 ' + (item.direction === 'received' ? 'i-hugeicons-mail-receive-02' : 'i-hugeicons-mail-send-02')"></span>
                       <span class="capitalize">{{ item.direction }}</span>
                     </span>
                   </td>

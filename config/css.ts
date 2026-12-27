@@ -105,8 +105,9 @@ const config: CrosswindOptions & ThemeRoleOverrides = {
   ...theme,
   theme: {
     fontFamily: {
-      sans: ['Inter', 'system-ui', '-apple-system', 'sans-serif'],
+      sans: ['Geist', 'system-ui', '-apple-system', 'sans-serif'],
       display: ['Outfit', 'system-ui', 'sans-serif'],
+      mono: ['Geist Mono', 'ui-monospace', 'SFMono-Regular', 'Menlo', 'monospace'],
     },
   },
 
@@ -189,6 +190,7 @@ const config: CrosswindOptions & ThemeRoleOverrides = {
     'i-lucide-move-horizontal',
     'i-lucide-move-right',
     'i-lucide-rabbit',
+    'i-lucide-repeat',
     'i-lucide-rotate-cw',
     'i-lucide-route',
     'i-lucide-route-off',
@@ -196,6 +198,7 @@ const config: CrosswindOptions & ThemeRoleOverrides = {
     'i-lucide-share-2',
     'i-lucide-snowflake',
     'i-lucide-sparkles',
+    'i-lucide-star',
     'i-lucide-sun',
     'i-lucide-tent',
     'i-lucide-thermometer-sun',

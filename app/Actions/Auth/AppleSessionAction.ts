@@ -10,7 +10,7 @@ export default new Action({
   description: 'Exchange a completed Apple sign-in for its session',
   method: 'POST',
 
-  async handle(request: any) {
+  async handle(request) {
     return await spendHandoff(request, APPLE_HANDOFF_COOKIE)
   },
 })

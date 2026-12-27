@@ -12,7 +12,9 @@ attribute's complete entry. Traits and dashboard options merge one level deep.
 Supported relation lists merge without repeats. Read `mergeModelDefinition`
 when extending named-object relationships, hooks, getters or setters; do not
 assume every nested object deep-merges. Added attributes without an explicit
-order follow the base attributes.
+order follow the base attributes. The returned model is typed by the same
+merge (`ExtendedDefinition`), so columns from both halves type-check in queries
+and rows without a cast.
 
 Derive types from the actual definition: `ModelRow<typeof Model>`,
 `ModelCreateData<typeof Model>`, `NewModelData<typeof Model>`,
@@ -53,7 +55,11 @@ An attribute with `encrypted: true` is encrypted on supported model writes and
 decrypted on model reads. Both column spellings are handled. Raw SQL and raw
 query-builder reads bypass the model's plaintext projection. Encrypted values
 are not suitable for ordinary equality/range searching; do not promise searchable
-encryption. Tests: `casting.test.ts` and encrypted utility/write coverage.
+encryption. A value that does not decrypt is logged and reported as an
+`EncryptedAttributeError`; it throws under a compliance profile and reads as
+null without one, and a later `save()` leaves the stored value alone. Tests:
+`casting.test.ts`, `decrypt-failure.test.ts` and encrypted utility/write
+coverage.
 
 ## Ownership, roles, and policies
 

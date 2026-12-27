@@ -6,6 +6,7 @@
 
 import { db } from '@stacksjs/orm'
 import { buildSuggestions, placeSuggestionsSql, suggestMatch, trailSuggestionsSql } from '../../Support/searchSuggest'
+import { suggestWithSearchhq } from '../../Support/unifiedSearch'
 import { withEdgeCache } from '../../Support/edgeCache'
 
 export default new Action({
@@ -22,6 +23,18 @@ export default new Action({
     // (app/Support/edgeCache.ts): the same prefixes are typed all day.
     if (!match || !nameMatch)
       return withEdgeCache(request, response.json({ success: true, query, suggestions: [] }), 'reference')
+
+    // SearchHQ first (typo-tolerant, stemmed, synonym-aware). Falls back
+    // transparently to SQLite FTS5 when unconfigured or unreachable.
+    const searchhqSuggestions = await suggestWithSearchhq(query)
+    if (searchhqSuggestions !== null) {
+      return withEdgeCache(request, response.json({
+        success: true,
+        query,
+        engine: 'searchhq',
+        suggestions: searchhqSuggestions,
+      }), 'reference')
+    }
 
     // Each half fails on its own. A place list that has not been built yet, on
     // an environment whose migration ran before its first rebuild, must not
@@ -40,6 +53,7 @@ export default new Action({
     return withEdgeCache(request, response.json({
       success: true,
       query,
+      engine: 'sqlite',
       suggestions: buildSuggestions(places as any[], trails as any[]),
     }), 'reference')
   },

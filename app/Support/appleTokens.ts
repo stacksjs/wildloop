@@ -106,7 +106,7 @@ export async function sealedAppleTokensFor(userId: number): Promise<string[]> {
 /** Apple's credentials as configured, or null when Sign in with Apple is off. */
 function configuredApple(): AppleCredentials | null {
   const apple = (config as any).auth?.social?.apple
-  if (!apple?.configured)
+  if (!apple?.clientId || !apple?.teamId || !apple?.keyId || !apple?.privateKey)
     return null
   return { clientId: apple.clientId, teamId: apple.teamId, keyId: apple.keyId, privateKey: apple.privateKey }
 }

@@ -55,7 +55,7 @@ export default new Action({
   // refused before anything is exchanged.
   skipCsrf: true,
 
-  async handle(request: any) {
+  async handle(request) {
     const cookieHeader = request.headers?.get?.('cookie') ?? request.header?.('cookie') ?? null
     const issued = cookieValue(cookieHeader, APPLE_STATE_COOKIE)
     const spent = clearCrossSiteCookieHeader(APPLE_STATE_COOKIE)
@@ -63,7 +63,7 @@ export default new Action({
     const back: '/login' | '/register' = issuedFrom === 'register' ? '/register' : '/login'
 
     const apple = config.auth?.social?.apple
-    if (!apple?.configured)
+    if (!apple?.clientId || !apple?.teamId || !apple?.keyId || !apple?.privateKey)
       return backTo(back, 'apple-unavailable', [spent])
 
     // Cancelling on Apple's page comes back as `error=user_cancelled_authorize`
@@ -101,6 +101,7 @@ export default new Action({
       const exchanged = await fetch(`${APPLE_ISSUER}/auth/token`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+        signal: AbortSignal.timeout(10_000),
         body: new URLSearchParams({
           client_id: apple.clientId,
           client_secret: clientSecret,
