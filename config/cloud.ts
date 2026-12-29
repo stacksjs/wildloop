@@ -247,7 +247,7 @@ export const tsCloud: TsCloudConfig = {
         // the release that migrates has not proven itself yet, and a rollback
         // takes back the code, not the schema. Fails the deploy if it cannot
         // be taken, rather than migrating with no way back.
-        './buddy db:snapshot --before-migrations --keep 5',
+        './buddy db:snapshot --before-migrations',
         './buddy migrate --no-generate',
         // Place search (GeoNames, ~60 MB beside the database). Built once per
         // server and never fatal: an unreachable GeoNames leaves search

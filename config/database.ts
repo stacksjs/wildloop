@@ -18,6 +18,13 @@ export default {
   // the previously configured dialect 'sqlite'" warning on every boot.
   default: envVars.DB_CONNECTION as SupportedDialect || 'sqlite',
 
+  // How many copies of the database to keep on the server, for the nightly
+  // snapshots and the pre-migration ones each. Change it here, or set
+  // DB_BACKUP_RETAIN to override it on one server.
+  backups: {
+    retain: Number(envVars.DB_BACKUP_RETAIN) || 2,
+  },
+
   connections: {
     sqlite: {
       // SQLite requires a file path, not a database name

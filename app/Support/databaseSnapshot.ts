@@ -2,6 +2,7 @@ import { Database } from 'bun:sqlite'
 import { chmodSync, existsSync, mkdirSync, readdirSync, renameSync, statSync, unlinkSync } from 'node:fs'
 import { basename, dirname, join, resolve } from 'node:path'
 import process from 'node:process'
+import { config } from '@stacksjs/config'
 
 /**
  * Nightly copies of the production database.
@@ -13,7 +14,7 @@ import process from 'node:process'
  *
  * Each snapshot is taken with SQLite's online backup API (`.backup`), which is
  * consistent while the app keeps writing, checked with `PRAGMA quick_check`,
- * compressed, and kept for `keep` nights. Snapshots on the same disk protect
+ * compressed, and rotated: `backups.retain` in config/database.ts says how many stay. Snapshots on the same disk protect
  * against the database going wrong, not against the disk going: the command
  * then sends each one to Hetzner Object Storage (app/Support/snapshotOffsite.ts).
  */
@@ -134,7 +135,7 @@ export function snapshotDatabase(options: { keep?: number, directory?: string, a
     }
   }
 
-  const pruned = snapshotsToPrune(readdirSync(directory), options.keep ?? 7, options.label)
+  const pruned = snapshotsToPrune(readdirSync(directory), options.keep ?? config.database.backups?.retain ?? 2, options.label)
   for (const file of pruned)
     unlinkSync(join(directory, file))
 

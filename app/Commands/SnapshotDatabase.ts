@@ -21,9 +21,9 @@ import { sendSnapshotOffsite } from '../Support/snapshotOffsite'
 export default function (cli: CLI) {
   cli
     .command('db:snapshot', 'Snapshot the database to DB_SNAPSHOT_DIR, keeping the newest N')
-    .option('--keep [count]', 'Snapshots to keep', { default: 7 })
+    .option('--keep [count]', 'Snapshots to keep (default: backups.retain in config/database.ts)')
     .option('--before-migrations', 'Deploy mode: snapshot only when migrations are waiting, kept in their own rotation', { default: false })
-    .action(async (options: { keep: number, beforeMigrations?: boolean }) => {
+    .action(async (options: { keep?: number, beforeMigrations?: boolean }) => {
       const perf = await intro('buddy db:snapshot')
       try {
         // A deploy migrates before its release has proven anything. When it
@@ -39,7 +39,7 @@ export default function (cli: CLI) {
         }
 
         const report = snapshotDatabase({
-          keep: Math.max(1, Number(options.keep) || 7),
+          keep: Number(options.keep) || undefined,
           ...(options.beforeMigrations ? { label: 'pre-migration' as const } : {}),
         })
         log.info(`Wrote ${report.file} (${Math.round(report.bytes / 1048576)} MB), removed ${report.pruned.length} old`)

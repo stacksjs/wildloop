@@ -4,6 +4,7 @@ import { mkdtempSync, readdirSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import process from 'node:process'
+import { config } from '@stacksjs/config'
 import { snapshotDatabase, snapshotName, snapshotsToPrune } from '../../app/Support/databaseSnapshot'
 
 describe('database snapshots', () => {
@@ -53,6 +54,34 @@ describe('database snapshots', () => {
         delete process.env.DB_DATABASE_PATH
       else
         process.env.DB_DATABASE_PATH = previous
+    }
+  })
+})
+
+describe('how many snapshots stay', () => {
+  it('is the number the project configures', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'wildloop-retain-'))
+    new Database(join(dir, 'stacks.sqlite'), { create: true }).run('CREATE TABLE trails (id INTEGER PRIMARY KEY)')
+
+    const previousPath = process.env.DB_DATABASE_PATH
+    const previousBackups = config.database.backups
+    process.env.DB_DATABASE_PATH = join(dir, 'stacks.sqlite')
+    try {
+      for (const retain of [1, 3]) {
+        config.database.backups = { retain }
+        const out = join(dir, `keep-${retain}`)
+        for (const day of ['01', '02', '03', '04'])
+          snapshotDatabase({ directory: out, at: new Date(`2026-10-${day}T03:20:00Z`) })
+        expect(readdirSync(out)).toHaveLength(retain)
+        expect(readdirSync(out).sort().at(-1)).toStartWith('stacks-2026-10-04')
+      }
+    }
+    finally {
+      config.database.backups = previousBackups
+      if (previousPath === undefined)
+        delete process.env.DB_DATABASE_PATH
+      else
+        process.env.DB_DATABASE_PATH = previousPath
     }
   })
 })

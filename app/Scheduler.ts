@@ -55,11 +55,12 @@ export default function () {
     .onOneServer()
     .withName('wildloop-territory-decay')
 
-  // A checked, compressed copy of the database every night, seven kept, and
+  // A checked, compressed copy of the database every night, as many kept as
+  // `backups.retain` in config/database.ts says, and
   // off the box when DB_SNAPSHOT_RESTIC_ENV names a restic repository
   // (app/Support/databaseSnapshot.ts). Before the 04:10 repairs, so the copy
   // is of the database they found.
-  reported('./buddy db:snapshot --keep 7', 'HEARTBEAT_DB_SNAPSHOT')
+  reported('./buddy db:snapshot', 'HEARTBEAT_DB_SNAPSHOT')
     .at('03:20')
     .setTimeZone('UTC')
     .withoutOverlapping(60)
