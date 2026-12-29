@@ -52,7 +52,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import process from 'node:process'
 import { EC2Client, R2Provider, r2Endpoint, r2S3Credentials, SSMClient } from '@stacksjs/ts-cloud'
-import { assessTiles } from './health'
+import { assessTiles, keyedTileJsonProblem } from './health'
 import { repoTsMapsVersion } from './versions'
 
 const ROOT = join(import.meta.dir, '../..')
@@ -359,7 +359,8 @@ async function deleteLeftoverGroups(): Promise<void> {
 
 /**
  * Probe the MapsHQ hostname on the shared tiles Worker (#1019).
- * With `MAPSHQ_TILES_PROBE_KEY`, expects 200 TileJSON referencing `tiles.mapshq.org`;
+ * With `MAPSHQ_TILES_PROBE_KEY`, expects 200 TileJSON whose tile links are on
+ * `tiles.mapshq.org` and carry the key (hqorgs/mapshq#237);
  * keyless, expects the Worker's 401 `missing_key` refusal (proving DNS, TLS and Worker health).
  */
 async function probeMapsHqTilesHost(): Promise<{ ok: boolean, detail?: string }> {
@@ -372,10 +373,9 @@ async function probeMapsHqTilesHost(): Promise<{ ok: boolean, detail?: string }>
     if (key) {
       if (!response.ok)
         return { ok: false, detail: `HTTP ${response.status} (expected 200 with probe key)` }
-      const body = await response.json() as { tiles?: string[] }
-      const hasMapsHqTileUrl = Array.isArray(body.tiles) && body.tiles.some(url => url.startsWith(`${MAPSHQ_PUBLIC_URL}/`))
-      if (!hasMapsHqTileUrl)
-        return { ok: false, detail: 'TileJSON tiles URLs do not reference tiles.mapshq.org' }
+      const problem = keyedTileJsonProblem(await response.json() as { tiles?: string[] }, MAPSHQ_PUBLIC_URL, key)
+      if (problem)
+        return { ok: false, detail: problem }
       return { ok: true }
     }
     if (response.status === 401)

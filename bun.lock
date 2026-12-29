@@ -10,7 +10,7 @@
         "@ts-analytics/tracking": "^0.1.17",
         "stacks": "^0.76.19",
         "ts-health": "^0.1.0",
-        "ts-maps": "0.5.12",
+        "ts-maps": "0.7.5",
         "ts-web-scraper": "^0.1.10",
       },
       "devDependencies": {
@@ -433,7 +433,7 @@
 
     "ts-jpeg": ["ts-jpeg@0.3.5", "", {}, "sha512-etdIfMDRDYDF44kDu++z0M5GbR7ph9IKmubSXQop1O8NTUc+xjxE8dPt/niosHRUhMiQ4gaLtuFh0DH6QvfopA=="],
 
-    "ts-maps": ["ts-maps@0.5.12", "", {}, "sha512-RHi8OGq9DbjKRs0jagHtWlwTq2VGOCSpXUK+4aoN6/1oBSkgMqIUT8lztdKWbka0VftqZ9HFC7uwMpTSb0Suzg=="],
+    "ts-maps": ["ts-maps@0.7.5", "", {}, "sha512-ZADCrBqv9VS5VCONFn6yEVYbMhO4T9+E06VanHmVY8RgRi86uYXWTGQvryDJuRgBp+r2dpZYwrVqCZSaVR2yqw=="],
 
     "ts-medium-editor": ["ts-medium-editor@0.2.5", "", {}, "sha512-vhz4Wt69X+0bl7sU5v8kIsXwv8OPUtKpHtQ6vrl8CXcgDZo5eJS5NDyj4tE8ASVH5j4zlv17qVkf0Ou75Lr7oA=="],
 

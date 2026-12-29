@@ -12,7 +12,7 @@
     "@ts-analytics/tracking": "^0.1.17",
     "stacks": "^0.76.19",
     "ts-health": "^0.1.0",
-    "ts-maps": "0.5.12",
+    "ts-maps": "0.7.5",
     "ts-web-scraper": "^0.1.10"
   },
   "bugs": {
