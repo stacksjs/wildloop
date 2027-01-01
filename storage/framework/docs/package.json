@@ -8,12 +8,12 @@
     "preview": "bunpress preview"
   },
   "dependencies": {
-    "@stacksjs/alias": "^0.76.18",
+    "@stacksjs/alias": "^0.76.54",
     "@stacksjs/cli": "^0.76.18",
     "@stacksjs/config": "^0.76.18",
     "@stacksjs/env": "^0.76.18",
     "@stacksjs/path": "^0.76.18",
-    "@stacksjs/server": "^0.76.18",
+    "@stacksjs/server": "^0.76.54",
     "@stacksjs/storage": "^0.76.18"
   }
 }
