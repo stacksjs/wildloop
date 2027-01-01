@@ -7,13 +7,13 @@
     "url": "git+https://github.com/stacksjs/wildloop.git"
   },
   "dependencies": {
-    "@bughq/stacks": "^0.2.2",
-    "@iconify-json/lucide": "^1.2.137",
-    "@ts-analytics/tracking": "^0.1.17",
-    "stacks": "^0.76.19",
-    "ts-health": "^0.1.0",
-    "ts-maps": "0.5.12",
-    "ts-web-scraper": "^0.1.10"
+    "@bughq/stacks": "^0.3.0",
+    "@iconify-json/lucide": "^1.2.171",
+    "@ts-analytics/tracking": "^0.2.0",
+    "stacks": "^0.76.54",
+    "ts-health": "^0.1.45",
+    "ts-maps": "0.7.8",
+    "ts-web-scraper": "^0.2.2"
   },
   "bugs": {
     "url": "https://github.com/stacksjs/wildloop/issues"
@@ -114,6 +114,6 @@
   },
   "type": "module",
   "devDependencies": {
-    "@types/bun": "^1.4.2"
+    "@types/bun": "^1.5.0"
   }
 }
